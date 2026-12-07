@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import type { FocusableComponentLayout, FocusDetails } from '@noriginmedia/norigin-spatial-navigation';
-import { isPointerMode } from '../input';
+import { isPointerMode, isTouch } from '../input';
 
 export type ScrollMode = 'row' | 'nearest' | 'center' | 'none';
 
@@ -105,12 +105,12 @@ export const Pressable = forwardRef<PressableHandle, PressableProps>(function Pr
       className={`${className} ${focused ? focusedClassName : ''}`}
       style={style}
       onMouseEnter={(e) => {
-        if (!disabled) focusSelf({ event: e.nativeEvent } as FocusDetails);
+        if (!disabled && !isTouch()) focusSelf({ event: e.nativeEvent } as FocusDetails);
       }}
       onMouseMove={onMouseMove}
       onClick={() => {
         if (!disabled) {
-          focusSelf();
+          if (!isTouch()) focusSelf();
           onPress?.();
         }
       }}

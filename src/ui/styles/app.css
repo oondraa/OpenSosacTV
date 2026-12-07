@@ -154,8 +154,15 @@ img { display: block; }
   pointer-events: none;
   transition: opacity var(--t-med) var(--spring);
 }
-.rail[data-focus-within], .rail:hover { width: 19rem; }
-.rail[data-focus-within]::before, .rail:hover::before { opacity: 1; }
+/* Rozbalí se fokusem jen u ovladače. Myší jen pod kurzorem: po kliknutí na
+   položku tam fokus zůstává a lišta by jinak zůstala roztažená přes obsah. */
+[data-input='keys'] .rail[data-focus-within] { width: 19rem; }
+[data-input='keys'] .rail[data-focus-within]::before { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .rail:hover { width: 19rem; }
+  .rail:hover::before { opacity: 1; }
+  .rail:hover .rail__label { opacity: 1; transform: none; }
+}
 .rail__brand {
   display: flex;
   align-items: center;
@@ -187,7 +194,7 @@ img { display: block; }
 .rail__icon { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; }
 .rail__icon svg { width: 1.625rem; height: 1.625rem; }
 .rail__label { opacity: 0; transform: translateX(-0.5rem); transition: opacity var(--t-fast) var(--spring), transform var(--t-med) var(--spring); }
-.rail[data-focus-within] .rail__label, .rail:hover .rail__label { opacity: 1; transform: none; }
+[data-input='keys'] .rail[data-focus-within] .rail__label { opacity: 1; transform: none; }
 .rail__item.is-active { color: var(--ink); }
 .rail__item.is-active::after {
   content: '';
@@ -200,10 +207,10 @@ img { display: block; }
   background: var(--accent);
   transform: translateY(-50%);
 }
-.rail__item.is-focused { color: #0a0a0a; background: var(--ink); transform: scale(1.04); }
-.rail__item.is-focused::after { background: #0a0a0a; }
+[data-input='keys'] .rail__item.is-focused { color: #0a0a0a; background: var(--ink); transform: scale(1.04); }
+[data-input='keys'] .rail__item.is-focused::after { background: #0a0a0a; }
 @media (hover: hover) and (pointer: fine) {
-  .rail__item:hover:not(.is-focused) { background: rgba(255, 255, 255, 0.08); color: var(--ink); }
+  [data-input='pointer'] .rail__item:hover { background: rgba(255, 255, 255, 0.1); color: var(--ink); }
 }
 .rail__avatar {
   width: 1.75rem;
@@ -1010,7 +1017,7 @@ img { display: block; }
     grid-template-columns: repeat(5, 1fr);
     height: var(--tabbar-h);
     padding-bottom: env(safe-area-inset-bottom);
-    background: rgba(12, 12, 14, 0.82);
+    background: rgba(10, 10, 12, 0.94);
     border-top: 1px solid var(--hair);
     backdrop-filter: blur(24px) saturate(1.6);
     -webkit-backdrop-filter: blur(24px) saturate(1.6);

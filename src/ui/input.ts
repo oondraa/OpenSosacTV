@@ -11,6 +11,8 @@
  */
 export type InputMode = 'keys' | 'pointer';
 
+let touch = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
+
 let mode: InputMode =
   typeof matchMedia !== 'undefined' && matchMedia('(hover: none), (pointer: coarse)').matches ? 'pointer' : 'keys';
 
@@ -32,7 +34,14 @@ export function initInputModeTracking(): void {
     },
     { passive: true },
   );
-  window.addEventListener('pointerdown', () => set('pointer'), { passive: true });
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+      set('pointer');
+    },
+    { passive: true },
+  );
   window.addEventListener('wheel', () => set('pointer'), { passive: true });
   window.addEventListener(
     'keydown',
@@ -41,6 +50,15 @@ export function initInputModeTracking(): void {
     },
     { capture: true },
   );
+}
+
+/**
+ * Poslední stisk byl prstem. Pak se nic nezvýrazňuje fokusem: na dotyku
+ * není kurzor a zvýraznění by po ťuknutí zůstalo viset (tlačítko zbělá, lišta
+ * zůstane roztažená).
+ */
+export function isTouch(): boolean {
+  return touch;
 }
 
 export function isPointerMode(): boolean {
