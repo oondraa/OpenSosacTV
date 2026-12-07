@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<settings>
+  <category label="Účet">
+    <setting label="Přihlásit přes telefon" type="action" action="RunScript(plugin.video.opensosactv,pair)" option="close"/>
+    <setting id="sosac_user" label="Sosáč: jméno" type="text" default="" enable="false"/>
+    <setting id="streamuj_user" label="Streamuj: jméno" type="text" default="" enable="false"/>
+    <setting id="sosac_hash" type="text" default="" visible="false"/>
+    <setting id="streamuj_hash" type="text" default="" visible="false"/>
+    <setting id="asked_login" type="bool" default="false" visible="false"/>
+  </category>
+  <category label="Přehrávání">
+    <setting id="quality" label="Kvalita" type="enum" values="4K|Full HD|HD|SD" default="1"/>
+    <setting id="lang1" label="Hlavní jazyk zvuku" type="enum" values="Čeština|Slovenština|Angličtina" default="0"/>
+    <setting id="auto_subs" label="Titulky, když zvuk není v hlavním jazyce" type="bool" default="true"/>
+    <setting id="choose_stream" label="Vybírat zvuk a kvalitu ručně" type="bool" default="false"/>
+    <setting id="location" label="Server Streamuj" type="enum" values="1|2" default="0"/>
+  </category>
+  <category label="Obecné">
+    <setting id="autostart" label="Spustit OpenSosacTV po startu Kodi" type="bool" default="false"/>
+  </category>
+</settings>

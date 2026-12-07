@@ -5,3 +5,5 @@ dev-dist/
 .env
 .DS_Store
 desktop/target/
+__pycache__/
+*.pyc

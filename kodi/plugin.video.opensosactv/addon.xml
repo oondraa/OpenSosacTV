@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="plugin.video.opensosactv" name="OpenSosacTV" version="0.1.0" provider-name="oondraa">
+  <requires>
+    <import addon="xbmc.python" version="3.0.1"/>
+  </requires>
+  <!-- Vlastní obrazovky (WindowXML). Spouští se z doplňku i po startu Kodi. -->
+  <extension point="xbmc.python.script" library="ui.py">
+    <provides>executable</provides>
+  </extension>
+  <!-- Vstup z Videa → Doplňky a seznamy pro widgety jiných skinů. -->
+  <extension point="xbmc.python.pluginsource" library="plugin.py">
+    <provides>video</provides>
+  </extension>
+  <extension point="xbmc.service" library="service.py" start="login"/>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="cs_CZ">Sosáč jako streamovací služba</summary>
+    <summary lang="en_GB">Sosáč as a streaming service</summary>
+    <description lang="cs_CZ">Neoficiální klient pro Sosáč a Streamuj.tv se stejným vzhledem jako web OpenSosacTV: velký náhled, řady, doporučení podle toho, co sleduješ, detail s epizodami a další díl. Přihlášení z telefonu přes domácí síť.</description>
+    <description lang="en_GB">Unofficial client for Sosáč and Streamuj.tv with the OpenSosacTV look: hero, rows, recommendations, episode lists and up next. Sign in from your phone over the local network.</description>
+    <disclaimer lang="cs_CZ">Projekt není spojen se Sosáčem ani se Streamuj.tv. Přehrávání vyžaduje účet Streamuj.tv.</disclaimer>
+    <platform>all</platform>
+    <license>GPL-2.0-only</license>
+    <source>https://github.com/oondraa/OpenSosacTV</source>
+    <assets>
+      <icon>icon.png</icon>
+      <fanart>fanart.jpg</fanart>
+    </assets>
+  </extension>
+</addon>

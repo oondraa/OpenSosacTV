@@ -29,6 +29,12 @@ jobs:
         env:
           # Pages servíruje projekt pod /<název repa>/
           BASE_PATH: /${{ github.event.repository.name }}/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s kodi/tests
+      # Repozitář doplňků pro Kodi: https://<účet>.github.io/<repo>/kodi/
+      - run: python kodi/tools/build_repo.py dist/kodi "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/kodi/"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

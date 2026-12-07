@@ -34,7 +34,8 @@ export default defineConfig({
         // Do cache jen shell aplikace. Diagnostická stránka v ní být nemusí.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         globIgnores: ['**/diagnostics*'],
-        navigateFallbackDenylist: [/diagnostics/],
+        // /kodi/ je repozitář doplňků pro Kodi (návod a zipy), ne aplikace.
+        navigateFallbackDenylist: [/diagnostics/, /\/kodi\//],
         runtimeCaching: [
           {
             // Plakáty a fanarty: cache-first, nemění se.

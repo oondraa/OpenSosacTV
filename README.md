@@ -2,16 +2,18 @@
 
 # OpenSosacTV
 
-Neoficiální klient pro [Sosáč](https://tv.sosac.tv) a [Streamuj.tv](https://www.streamuj.tv). Dvě verze se stejnými funkcemi, obě bez vlastního serveru:
+Neoficiální klient pro [Sosáč](https://tv.sosac.tv) a [Streamuj.tv](https://www.streamuj.tv). Tři verze se stejnými funkcemi, všechny bez vlastního serveru:
 
 - **Web:** https://oondraa.github.io/OpenSosacTV/ (telefon, tablet, prohlížeč)
 - **Windows:** [stáhnout OpenSosacTV.exe](https://github.com/oondraa/OpenSosacTV/releases/latest/download/OpenSosacTV.exe), program v Rustu
+- **Kodi (televize):** https://oondraa.github.io/OpenSosacTV/kodi/ doplněk pro ovladač, Android TV, Fire TV i LibreELEC
 
 ## Instalace
 
 - **Windows:** stáhni `OpenSosacTV.exe` a spusť ho, instalace není potřeba. Nové verze si stáhne sám (Profil → Aktualizace).
 - **iPhone:** Safari → Sdílet → Přidat na plochu
 - **Android:** Chrome → ⋮ → Nainstalovat aplikaci
+- **Kodi:** přidat zdroj `https://oondraa.github.io/OpenSosacTV/kodi/`, nainstalovat ze zipu `repository.opensosactv-1.0.0.zip`, pak z repozitáře OpenSosacTV. Nové verze si Kodi stáhne samo. Podrobně v [Kodi.md](Kodi.md).
 
 ## Přihlášení
 
@@ -32,7 +34,7 @@ npm test
 npm run build
 ```
 
-Push do `main` se automaticky nasadí na GitHub Pages.
+Push do `main` se automaticky nasadí na GitHub Pages, včetně repozitáře pro Kodi (`/kodi/`, sestaví `kodi/tools/build_repo.py`).
 
 ### Windows (`desktop/`)
 
