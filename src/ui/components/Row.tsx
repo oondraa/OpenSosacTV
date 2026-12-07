@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react';
 import type { MediaItem } from '../../api';
 import { Card, CardSkeleton } from './Card';
 import { FocusGroup } from './focus';
+import { clusterByFranchise } from '../../lib/franchise';
 
 export interface RowProps {
   id: string;
@@ -18,12 +19,17 @@ export interface RowProps {
   onRowFocus?: (el: HTMLElement) => void;
   queuedIds?: Set<number>;
   index?: number;
+  /** Díly stejné kolekce postavit vedle sebe (Marvelovky, Harry Potter…). */
+  cluster?: boolean;
+  /** Právě otevřený titul (řada kolekce na detailu). */
+  currentId?: number;
 }
 
 /** Kolik karet před koncem načíst další stránku. */
 const PREFETCH_AHEAD = 6;
 
-export function Row({ id, title, items, layout, loading, hasMore, onLoadMore, onPress, onFocusItem, onRowFocus, queuedIds, index = 0 }: RowProps) {
+export function Row({ id, title, items: raw, layout, loading, hasMore, onLoadMore, onPress, onFocusItem, onRowFocus, queuedIds, index = 0, cluster, currentId }: RowProps) {
+  const items = useMemo(() => (cluster ? clusterByFranchise(raw) : raw), [cluster, raw]);
   const loadMoreRef = useRef(onLoadMore);
   loadMoreRef.current = onLoadMore;
 
@@ -46,10 +52,10 @@ export function Row({ id, title, items, layout, loading, hasMore, onLoadMore, on
       <h2 className="section-title">{title}</h2>
       {/* Šipky jen pro myš (CSS je ukáže při najetí), ovladač je nepotřebuje. */}
       <button type="button" tabIndex={-1} className="row__arrow row__arrow--left" aria-label="Posunout doleva" onClick={() => page(trackRef.current, -1)}>
-        <CaretLeftIcon weight="bold" />
+        <CaretLeftIcon />
       </button>
       <button type="button" tabIndex={-1} className="row__arrow row__arrow--right" aria-label="Posunout doprava" onClick={() => page(trackRef.current, 1)}>
-        <CaretRightIcon weight="bold" />
+        <CaretRightIcon />
       </button>
       <div className="row__track no-scrollbar" ref={trackRef}>
         {loading && !items.length
@@ -61,6 +67,7 @@ export function Row({ id, title, items, layout, loading, hasMore, onLoadMore, on
                 layout={layout}
                 onPress={onPress}
                 queued={queuedIds?.has(item.id)}
+                current={currentId === undefined ? undefined : item.id === currentId}
                 onFocus={(it) => {
                   onFocusItem?.(it);
                   if (hasMore && i >= items.length - PREFETCH_AHEAD) onLoadMore?.();

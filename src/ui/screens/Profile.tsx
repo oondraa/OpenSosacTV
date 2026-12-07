@@ -77,7 +77,7 @@ function Login() {
           </FocusGroup>
           <p className="error" role="alert">{error}</p>
           <FocusGroup className="detail__actions" focusKey="login-actions">
-            <Button variant="primary" focusKey="login-submit" label={busy ? 'Ověřuji…' : 'Přihlásit'} icon={<ArrowRightIcon weight="bold" />} onPress={() => void submit()} disabled={busy} />
+            <Button variant="primary" focusKey="login-submit" label={busy ? 'Ověřuji…' : 'Přihlásit'} icon={<ArrowRightIcon />} onPress={() => void submit()} disabled={busy} />
             <Button
               label="Bez účtu"
               onPress={() => {
@@ -123,7 +123,7 @@ function Settings() {
         </div>
 
         <FocusGroup className="detail__actions" focusKey="settings-actions">
-          <Button label="Odhlásit" icon={<SignOutIcon weight="bold" />} onPress={logout} />
+          <Button label="Odhlásit" icon={<SignOutIcon />} onPress={logout} />
         </FocusGroup>
         <p className="note">
           API {settings.sosacDomain} · stream {settings.streamingProvider}. OpenSosacTV je neoficiální klient, nijak nespojený se Sosáčem ani Streamuj.tv.
@@ -181,7 +181,7 @@ function Profiles() {
               onSubmit={submit}
             />
             <div className="detail__actions" style={{ marginTop: 0 }}>
-              <Button variant="primary" label={editing === 'add' ? 'Přidat' : 'Uložit'} icon={<ArrowRightIcon weight="bold" />} onPress={submit} disabled={!name.trim()} />
+              <Button variant="primary" label={editing === 'add' ? 'Přidat' : 'Uložit'} icon={<ArrowRightIcon />} onPress={submit} disabled={!name.trim()} />
               <Button label="Zrušit" onPress={() => setEditing(undefined)} />
             </div>
           </>
@@ -206,7 +206,7 @@ function SettingRow({ label, value, onPress, focusKey }: { label: string; value:
       <span>{label}</span>
       <span>
         {value}
-        <CaretRightIcon weight="bold" />
+        <CaretRightIcon />
       </span>
     </Pressable>
   );

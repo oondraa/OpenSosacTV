@@ -83,7 +83,7 @@ export function MyList() {
           <span className="eyebrow">Můj seznam</span>
           <h1 className="display display--md">Přihlas se a uvidíš, kde jsi skončil.</h1>
           <p className="lede">Rozkoukané filmy, frontu i dokoukané tituly bere aplikace z tvého účtu na Sosáči.</p>
-          <Button variant="primary" focusKey="my-login" label="Přihlásit se" icon={<SignInIcon weight="bold" />} onPress={() => navigate({ name: 'profile' })} />
+          <Button variant="primary" focusKey="my-login" label="Přihlásit se" icon={<SignInIcon />} onPress={() => navigate({ name: 'profile' })} />
         </div>
       </div>
     );

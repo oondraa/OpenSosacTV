@@ -111,3 +111,26 @@ export function goBack(): void {
     navigate({ name: 'home' }, { replace: true });
   }
 }
+
+/**
+ * Zpět z prohlížeče, ovladače Android TV nebo postranního tlačítka myši
+ * nesmí opustit aplikaci. Pod první obrazovku vložíme "pojistku": když na ni
+ * historie dojede, vrátíme ji zpátky a zavoláme `onRootBack` (stejné jako
+ * Zpět v aplikaci). Uvnitř aplikace historie funguje normálně přes hash.
+ */
+export function installBackGuard(onRootBack: () => void): () => void {
+  const GUARD = { osctv: 'guard' };
+  if (!(history.state && (history.state as { osctv?: string }).osctv)) {
+    history.replaceState({ osctv: 'root' }, '');
+    history.pushState(GUARD, '');
+  }
+  const onPop = (e: PopStateEvent) => {
+    if ((e.state as { osctv?: string } | null)?.osctv === 'root') {
+      depth = 0;
+      history.pushState(GUARD, '');
+      onRootBack();
+    }
+  };
+  window.addEventListener('popstate', onPop);
+  return () => window.removeEventListener('popstate', onPop);
+}

@@ -53,7 +53,7 @@ function EmbedPlayer(props: Props) {
   return (
     <div className="player player--embed">
       <FocusGroup className="embed__bar" focusKey="embed-bar">
-        <Button focusKey="embed-back" ariaLabel="Zpět" icon={<CaretLeftIcon weight="bold" />} onPress={goBack} />
+        <Button focusKey="embed-back" ariaLabel="Zpět" icon={<CaretLeftIcon />} onPress={goBack} />
         <div className="player__title">
           <b>{title}</b>
           {subtitle && <span>{subtitle}</span>}

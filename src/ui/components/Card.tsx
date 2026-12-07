@@ -34,6 +34,8 @@ export interface CardProps {
   scroll?: 'row' | 'nearest';
   /** Na stránce seriálu: místo názvu seriálu ukázat název epizody. */
   inSerial?: boolean;
+  /** Titul, na jehož detailu právě jsme. */
+  current?: boolean;
 }
 
 /** Obrázek pro širokou kartu: náhled epizody, jinak fanart, jinak plakát. */
@@ -42,14 +44,14 @@ function wideImage(item: MediaItem) {
   return item.backdrop ?? item.poster;
 }
 
-export const Card = memo(function Card({ item, layout, onPress, onFocus, focusKey, queued, showBelow, scroll = 'row', inSerial }: CardProps) {
+export const Card = memo(function Card({ item, layout, onPress, onFocus, focusKey, queued, showBelow, scroll = 'row', inSerial, current }: CardProps) {
   const img = layout === 'wide' ? wideImage(item) : item.poster;
   const progress = item.watch.finished ? 0 : item.watch.progress;
   const q = qualityLabel(item.quality);
 
   return (
     <Pressable
-      className={`card card--${layout}`}
+      className={`card card--${layout} ${current ? 'card--current' : ''}`}
       focusKey={focusKey}
       scroll={scroll}
       tilt
@@ -80,9 +82,11 @@ export const Card = memo(function Card({ item, layout, onPress, onFocus, focusKe
         {layout === 'poster' && q && (q === '4K' || q === 'Full HD') && (
           <span className="tag card__badge">{q}</span>
         )}
+        {current && <span className="tag card__here">Právě tady</span>}
+        {current !== undefined && item.year && <span className="card__year">{item.year}</span>}
         {queued && (
           <span className="card__check" aria-label="Ve frontě">
-            <CheckIcon weight="bold" />
+            <CheckIcon />
           </span>
         )}
         {progress > 0.01 && (

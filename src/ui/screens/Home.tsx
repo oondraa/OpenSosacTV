@@ -12,6 +12,8 @@ import { useChrome } from '../chrome';
 import { isPointerMode } from '../input';
 import { openDetail, play } from '../itemStore';
 import { useIsPhone } from '../useIsPhone';
+import { useRecommendations } from '../recommendations';
+import type { Recommendations } from '../recommendations';
 import { navigate } from '../router';
 import { Button } from '../components/Buttons';
 import { FadeImg } from '../components/Card';
@@ -23,8 +25,32 @@ import { InfoIcon, PlayIcon } from '@phosphor-icons/react';
  * pozadí se prolne na jeho fanart. Řady pod ním jezdí tak,
  * aby aktivní řada byla vždy hned pod billboardem.
  */
+type HomeEntry = { type: 'list'; id: string; def: HomeRowDef } | { type: 'reco'; id: string; title: string; pick: 'forYou' | 'bestNew' };
+
+/** Doporučení jdou hned za rozkoukané, aby byla vidět bez scrollování. */
+function useHomeEntries(personal: boolean): HomeEntry[] {
+  const defs = useHomeRowDefs();
+  return useMemo(() => {
+    const list: HomeEntry[] = defs.map((def) => ({ type: 'list', id: def.id, def }));
+    const after = Math.max(...list.map((e, i) => (e.id.startsWith('continue') ? i + 1 : 0)), 0);
+    list.splice(
+      after,
+      0,
+      { type: 'reco', id: 'for-you', title: personal ? 'Pro tebe' : 'Doporučujeme', pick: 'forYou' },
+      { type: 'reco', id: 'best-new', title: 'Nejlépe hodnocené novinky', pick: 'bestNew' },
+    );
+    return list;
+  }, [defs, personal]);
+}
+
 export function Home() {
-  const rows = useHomeRowDefs();
+  const reco = useRecommendations();
+  const rows = useHomeEntries(reco.personal);
+  const reasons = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of [...reco.bestNew, ...reco.forYou]) m.set(`${r.item.kind}-${r.item.id}`, r.reason);
+    return m;
+  }, [reco]);
   const [hero, setHero] = useState<MediaItem>();
   const rowsRef = useRef<HTMLDivElement>(null);
   const { setTucked } = useChrome();
@@ -79,29 +105,44 @@ export function Home() {
       {phone ? (
         <PhoneHero item={hero} />
       ) : (
-        <header className="hero">{hero && <HeroInfo key={`${hero.kind}-${hero.id}`} item={hero} />}</header>
+        <header className="hero">{hero && <HeroInfo key={`${hero.kind}-${hero.id}`} item={hero} reason={reasons.get(`${hero.kind}-${hero.id}`)} />}</header>
       )}
       <div className="home__rows no-scrollbar" ref={rowsRef}>
-        {rows.map((r, i) => (
-          <HomeRow
-            key={r.id}
-            def={r}
-            index={i}
-            onStatus={onRowStatus}
-            onFocusItem={phone ? undefined : setHero}
-            onRowFocus={onRowFocus}
-            queuedIds={r.source === 'serial' ? queuedSerials : queuedMovies}
-          />
-        ))}
+        {rows.map((r, i) =>
+          r.type === 'list' ? (
+            <HomeRow
+              key={r.id}
+              def={r.def}
+              index={i}
+              onStatus={onRowStatus}
+              onFocusItem={phone ? undefined : setHero}
+              onRowFocus={onRowFocus}
+              queuedIds={r.def.source === 'serial' ? queuedSerials : queuedMovies}
+            />
+          ) : (
+            <RecoRow
+              key={r.id}
+              id={r.id}
+              title={r.title}
+              reco={reco}
+              pick={r.pick}
+              index={i}
+              onStatus={onRowStatus}
+              onFocusItem={phone ? undefined : setHero}
+              onRowFocus={onRowFocus}
+            />
+          ),
+        )}
       </div>
     </div>
   );
 }
 
-function HeroInfo({ item }: { item: MediaItem }) {
+function HeroInfo({ item, reason }: { item: MediaItem; reason?: string }) {
   const isEp = item.kind === 'episode';
   return (
     <div className="hero__swap">
+      {!isEp && reason && <span className="eyebrow eyebrow--accent">{reason}</span>}
       {isEp && (
         <span className="eyebrow">
           {formatEpisodeCode(item.season, item.episode)} · {item.episodeTitle}
@@ -161,6 +202,47 @@ function HomeRow({
       onFocusItem={onFocusItem}
       onRowFocus={(el) => onRowFocus(el, index)}
       queuedIds={queuedIds}
+      cluster={def.layout === 'poster'}
+    />
+  );
+}
+
+function RecoRow({
+  id,
+  title,
+  reco,
+  pick,
+  index,
+  onStatus,
+  onFocusItem,
+  onRowFocus,
+}: {
+  id: string;
+  title: string;
+  reco: Recommendations;
+  pick: 'forYou' | 'bestNew';
+  index: number;
+  onStatus: (index: number, s: 'ready' | 'empty', first?: MediaItem) => void;
+  onFocusItem?: (item: MediaItem) => void;
+  onRowFocus: (el: HTMLElement, index: number) => void;
+}) {
+  const items = useMemo(() => reco[pick].map((r) => r.item), [reco, pick]);
+  useEffect(() => {
+    if (!reco.isLoading) onStatus(index, items.length ? 'ready' : 'empty', items[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reco.isLoading, items.length]);
+  return (
+    <Row
+      id={id}
+      index={index}
+      title={title}
+      items={items}
+      layout="poster"
+      loading={reco.isLoading}
+      onPress={openDetail}
+      onFocusItem={onFocusItem}
+      onRowFocus={(el) => onRowFocus(el, index)}
+      cluster
     />
   );
 }
@@ -189,7 +271,7 @@ function PhoneHero({ item }: { item?: MediaItem }) {
           <MetaLine item={item} showKind={!isEp} />
           <div className="phero__actions">
             <Button variant="primary" label="Přehrát" icon={<PlayIcon weight="fill" />} onPress={() => play(item)} />
-            <Button label="Detail" icon={<InfoIcon weight="bold" />} onPress={() => openDetail(item)} />
+            <Button label="Detail" icon={<InfoIcon />} onPress={() => openDetail(item)} />
           </div>
         </div>
       )}

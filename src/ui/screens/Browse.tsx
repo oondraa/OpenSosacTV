@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { flattenPages, useBrowse, useMovieList, useMyQueueIds, useSerialList } from '../../app';
 import { GENRES } from '../../api';
 import type { Genre, MediaItem } from '../../api';
@@ -8,17 +8,9 @@ import { Card, CardSkeleton } from '../components/Card';
 import { FocusGroup } from '../components/focus';
 import { useChrome, useInitialFocus } from '../chrome';
 import { openDetail } from '../itemStore';
+import { GENRE_LABELS } from '../format';
+import { clusterByFranchise } from '../../lib/franchise';
 
-export const GENRE_LABELS: Record<Genre, string> = {
-  action: 'Akční', adventure: 'Dobrodružné', animation: 'Animované', biography: 'Životopisné',
-  cartoons: 'Kreslené', comedy: 'Komedie', crime: 'Krimi', disaster: 'Katastrofické',
-  documentary: 'Dokumenty', drama: 'Drama', erotic: 'Erotické', experimental: 'Experimentální',
-  fairytales: 'Pohádky', family: 'Rodinné', fantasy: 'Fantasy', history: 'Historické',
-  horror: 'Horory', imax: 'IMAX', krimi: 'Kriminálky', music: 'Hudební', mystery: 'Mysteriózní',
-  psychological: 'Psychologické', publicistic: 'Publicistika', realitytv: 'Reality TV',
-  romance: 'Romantické', 'sci-fi': 'Sci-fi', sport: 'Sportovní', talkshow: 'Talk show',
-  thriller: 'Thrillery', war: 'Válečné', western: 'Westerny',
-};
 
 /** Nejčastější žánry dopředu, zbytek za nimi. */
 const GENRE_ORDER: Genre[] = [
@@ -55,7 +47,8 @@ export function Browse({ kind }: { kind: 'movie' | 'serial' }) {
   const queued = useMyQueueIds(kind);
 
   const q = isPreset ? (kind === 'movie' ? movieList : serialList) : kind === 'movie' ? movieGenre : serialGenre;
-  const items: MediaItem[] = flattenPages<MediaItem>(q.data as never);
+  // Díly stejné kolekce vedle sebe: Avengers u Iron Mana, Harry Potter u sebe.
+  const items: MediaItem[] = useMemo(() => clusterByFranchise(flattenPages<MediaItem>(q.data as never)), [q.data]);
 
   return (
     <div className="screen no-scrollbar" key={kind}>

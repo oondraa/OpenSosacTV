@@ -66,7 +66,7 @@ export function WhatsNew({ onClose }: { onClose: () => void }) {
             ))}
           </ol>
           <div className="detail__actions">
-            <Button variant="primary" focusKey="whatsnew-ok" label="Pokračovat" icon={<ArrowRightIcon weight="bold" />} onPress={onClose} />
+            <Button variant="primary" focusKey="whatsnew-ok" label="Pokračovat" icon={<ArrowRightIcon />} onPress={onClose} />
           </div>
         </FocusGroup>
       </div>

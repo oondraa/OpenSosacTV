@@ -63,7 +63,7 @@ export const Pressable = forwardRef<PressableHandle, PressableProps>(function Pr
   { className = '', focusedClassName = 'is-focused', style, focusKey, onPress, onFocus, onBlur, onArrow, scroll = 'nearest', disabled, tilt, ariaLabel, children },
   handle,
 ) {
-  const { ref, focused, focusSelf } = useFocusable<object, HTMLButtonElement>({
+  const { ref, focused, focusSelf, focusKey: key } = useFocusable<object, HTMLButtonElement>({
     focusKey,
     focusable: !disabled,
     onEnterPress: () => onPress?.(),
@@ -99,6 +99,7 @@ export const Pressable = forwardRef<PressableHandle, PressableProps>(function Pr
       ref={ref}
       type="button"
       tabIndex={-1}
+      data-fk={key}
       aria-label={ariaLabel}
       disabled={disabled}
       className={`${className} ${focused ? focusedClassName : ''}`}

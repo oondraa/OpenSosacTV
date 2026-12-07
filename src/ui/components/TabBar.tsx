@@ -4,11 +4,11 @@ import { navigate } from '../router';
 import type { Route } from '../router';
 
 const TABS: Array<{ route: Route; label: string; icon: (active: boolean) => ReactNode }> = [
-  { route: { name: 'home' }, label: 'Domů', icon: (a) => <HouseIcon weight={a ? 'fill' : 'light'} /> },
-  { route: { name: 'movies' }, label: 'Filmy', icon: (a) => <FilmSlateIcon weight={a ? 'fill' : 'light'} /> },
-  { route: { name: 'serials' }, label: 'Seriály', icon: (a) => <TelevisionSimpleIcon weight={a ? 'fill' : 'light'} /> },
-  { route: { name: 'search' }, label: 'Hledat', icon: (a) => <MagnifyingGlassIcon weight={a ? 'bold' : 'light'} /> },
-  { route: { name: 'my' }, label: 'Moje', icon: (a) => <StackIcon weight={a ? 'fill' : 'light'} /> },
+  { route: { name: 'home' }, label: 'Domů', icon: () => <HouseIcon /> },
+  { route: { name: 'movies' }, label: 'Filmy', icon: () => <FilmSlateIcon /> },
+  { route: { name: 'serials' }, label: 'Seriály', icon: () => <TelevisionSimpleIcon /> },
+  { route: { name: 'search' }, label: 'Hledat', icon: () => <MagnifyingGlassIcon /> },
+  { route: { name: 'my' }, label: 'Moje', icon: () => <StackIcon /> },
 ];
 
 /**

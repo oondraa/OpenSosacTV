@@ -1,4 +1,4 @@
-import type { LanguageTrack, MediaItem } from '../api';
+import type { Genre, LanguageTrack, MediaItem } from '../api';
 import { formatEpisodeCode } from '../api';
 
 const LANG_NAMES: Record<string, string> = {
@@ -83,4 +83,33 @@ export function cardSubline(item: MediaItem): string {
   const left = remainingLabel(item);
   if (left) parts.push(left);
   return parts.join(' · ');
+}
+
+export const GENRE_LABELS: Record<Genre, string> = {
+  action: 'Akční', adventure: 'Dobrodružné', animation: 'Animované', biography: 'Životopisné',
+  cartoons: 'Kreslené', comedy: 'Komedie', crime: 'Krimi', disaster: 'Katastrofické',
+  documentary: 'Dokumenty', drama: 'Drama', erotic: 'Erotické', experimental: 'Experimentální',
+  fairytales: 'Pohádky', family: 'Rodinné', fantasy: 'Fantasy', history: 'Historické',
+  horror: 'Horory', imax: 'IMAX', krimi: 'Kriminálky', music: 'Hudební', mystery: 'Mysteriózní',
+  psychological: 'Psychologické', publicistic: 'Publicistika', realitytv: 'Reality TV',
+  romance: 'Romantické', 'sci-fi': 'Sci-fi', sport: 'Sportovní', talkshow: 'Talk show',
+  thriller: 'Thrillery', war: 'Válečné', western: 'Westerny',
+};
+
+const GENRE_BY_LABEL = new Map<string, Genre>(
+  (Object.entries(GENRE_LABELS) as Array<[Genre, string]>).map(([slug, label]) => [label.toLowerCase(), slug]),
+);
+/** Pár tvarů, které API posílá jinak než naše popisky. */
+const GENRE_ALIASES: Record<string, Genre> = {
+  'akční': 'action', 'dobrodružný': 'adventure', 'animovaný': 'animation', 'životopisný': 'biography',
+  'komedie': 'comedy', 'krimi': 'crime', 'dokumentární': 'documentary', 'horor': 'horror',
+  'rodinný': 'family', 'historický': 'history', 'hudební': 'music', 'mysteriózní': 'mystery',
+  'romantický': 'romance', 'thriller': 'thriller', 'válečný': 'war', 'western': 'western', 'pohádka': 'fairytales',
+};
+
+/** Český název žánru z API ("Krimi") → slug pro procházení ("crime"). */
+export function genreSlug(name: string): Genre | undefined {
+  const k = name.trim().toLowerCase();
+  if (k in GENRE_LABELS) return k as Genre;
+  return GENRE_BY_LABEL.get(k) ?? GENRE_ALIASES[k];
 }

@@ -25,7 +25,7 @@ export function Search() {
     <div className="screen no-scrollbar">
       <FocusGroup className="search-bar" focusKey="search-bar" onFocusIn={() => setTucked(false)}>
         <div style={{ position: 'relative' }}>
-          <MagnifyingGlassIcon weight="light" className="search-bar__icon" />
+          <MagnifyingGlassIcon className="search-bar__icon" />
           <FocusInput
             focusKey="search-input"
             value={query}
