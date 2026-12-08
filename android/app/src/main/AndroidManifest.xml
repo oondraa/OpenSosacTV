@@ -14,7 +14,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="OpenSosacTV"
         android:hardwareAccelerated="true"
-        android:usesCleartextTraffic="false"
+        android:usesCleartextTraffic="${cleartext}"
         android:theme="@style/Theme.OpenSosacTV">
 
         <activity

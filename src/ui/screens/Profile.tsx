@@ -16,15 +16,15 @@ import { navigate } from '../router';
 export const ONBOARDED_KEY = 'onboarded';
 
 export function Profile() {
-  const { isLoggedIn } = useServices();
+  const { isLoggedIn, hasStreamuj } = useServices();
   useStage(undefined, 'dim');
-  return isLoggedIn ? <Settings /> : <Login />;
+  return isLoggedIn || hasStreamuj ? <Settings /> : <Login />;
 }
 
 /* ============================ Login ============================ */
 
 function Login() {
-  const { login } = useServices();
+  const { login, connectStreamuj } = useServices();
   const [form, setForm] = useState({ su: '', sp: '' });
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -41,7 +41,19 @@ function Login() {
     setBusy(true);
     setError(undefined);
     try {
-      await login({ sosacUsername: form.su, sosacPassword: form.sp });
+      // Sosáč a Streamuj mají propojené účty: stejné jméno a heslo zkusíme na oba.
+      // Streamuj (VIP) pouští filmy, Sosáč drží seznam a rozkoukané. Stačí jeden.
+      let sosacError: Error | undefined;
+      try {
+        await login({ sosacUsername: form.su, sosacPassword: form.sp });
+      } catch (e) {
+        sosacError = e as Error;
+      }
+      try {
+        await connectStreamuj(form.su, form.sp);
+      } catch (e) {
+        if (sosacError) throw e;
+      }
       storage.set(ONBOARDED_KEY, true);
       navigate({ name: 'home' }, { replace: true });
     } catch (e) {
@@ -62,7 +74,7 @@ function Login() {
           </h1>
           <FocusGroup focusKey="login-form" style={{ margin: '2rem 0 0.5rem', maxWidth: '26rem' }}>
             <div className="group-title">
-              Účet Sosáč <small>stejné údaje jako na webu</small>
+              Účet Streamuj.tv <small>platí i pro Sosáč</small>
             </div>
             <div className="field" style={{ gap: '0.75rem' }}>
               <FocusInput focusKey="login-su" placeholder="Uživatelské jméno" value={form.su} onChange={set('su')} autoComplete="username" />
@@ -89,8 +101,8 @@ function Login() {
             />
           </FocusGroup>
           <p className="note" style={{ marginTop: '1.5rem' }}>
-            Filmy se přehrávají ze Streamuj.tv. Celé je pustí až účet Streamuj s VIP, ten připojíš v Profilu. Heslo se
-            neukládá, v zařízení zůstává jen jeho otisk a jde jen na Sosáč.
+            Filmy se přehrávají ze Streamuj.tv, celé je pustí účet s VIP. Heslo se neukládá, v zařízení zůstává jen
+            jeho otisk.
           </p>
         </div>
       </div>
@@ -130,8 +142,7 @@ function Settings() {
           <span className="eyebrow">Profil</span>
           <h1 className="display display--md">{active.name}</h1>
           <div className="meta">
-            <span>Účet Sosáč: {session.sosac?.username}</span>
-            {hasStreamuj && <span>Streamuj: {session.streamuj?.username}</span>}
+            <span>Účet: {session.streamuj?.username ?? session.sosac?.username}</span>
             {hasStreamuj && (
               <span className="tag" style={vipActive ? { background: 'rgba(48,209,88,0.18)' } : undefined}>
                 {vipActive ? (vip ? `VIP do ${vip.toLocaleDateString('cs')}` : 'VIP aktivní') : 'Bez VIP, přehraje se jen ukázka'}

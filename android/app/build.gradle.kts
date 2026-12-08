@@ -33,7 +33,14 @@ android {
         }
     }
     buildTypes {
+        // Ladicí verze: web z počítače (npm run build && npx vite preview, adb reverse tcp:4173 tcp:4173).
+        debug {
+            applicationIdSuffix = ".debug"
+            buildConfigField("String", "APP_URL", "\"" + (project.findProperty("appUrl") ?: "http://localhost:4173/") + "\"")
+            manifestPlaceholders["cleartext"] = "true"
+        }
         release {
+            manifestPlaceholders["cleartext"] = "false"
             isMinifyEnabled = false
             signingConfig = if (keystore != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
