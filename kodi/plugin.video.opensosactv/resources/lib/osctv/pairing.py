@@ -42,12 +42,9 @@ button{margin-top:28px;width:100%;height:56px;border:0;border-radius:999px;backg
 %(msg)s
 <form method="post" action="/">
 <label for="code">Kód z televize</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required>
-<fieldset><legend>Sosáč</legend>
-<label for="su">Jméno</label><input id="su" name="su" autocomplete="username" required>
+<fieldset><legend>Účet Streamuj.tv</legend>
+<label for="su">Jméno</label><input id="su" name="su" autocomplete="username" autocapitalize="none" required>
 <label for="sp">Heslo</label><input id="sp" name="sp" type="password" autocomplete="current-password" required></fieldset>
-<fieldset><legend>Streamuj.tv <small style="font-weight:400;color:rgba(235,235,245,.5)">(pro přehrávání)</small></legend>
-<label for="tu">Jméno</label><input id="tu" name="tu" autocomplete="off">
-<label for="tp">Heslo</label><input id="tp" name="tp" type="password" autocomplete="off"></fieldset>
 <button type="submit">Přihlásit televizi</button></form></main></body></html>'''
 
 
@@ -70,31 +67,40 @@ class _Server(ThreadingMixIn, HTTPServer):
     allow_reuse_address = True
 
 
-def save_login(sosac_user, sosac_pass, stream_user='', stream_pass=''):
-    """Ověří účty a uloží jen otisky hesel. Vrací (ok, zpráva)."""
+def save_login(user, password):
+    """Jeden účet: Streamuj a Sosáč jsou propojené, stejné jméno a heslo platí pro oba.
+    Streamuj (VIP) je potřeba na přehrávání, Sosáč jen na Můj seznam a pozice.
+    Stačí, když projde aspoň jeden. Ukládají se jen otisky hesel. Vrací (ok, zpráva)."""
     from .kodi import clients
-    sosac_hash = api.sosac_password_hash(sosac_user, sosac_pass)
     sosac, streamuj, _ = clients()
+    msgs, ok = [], False
+
+    s_hash = api.streamuj_password_hash(password)
     try:
-        api.SosacClient(sosac.domain, sosac_user, sosac_hash).verify()
+        acc = api.StreamujClient(streamuj.provider, user, s_hash).check_user()
     except api.ApiError as e:
-        return False, 'Sosáč: %s' % e
-    msg = 'Přihlášeno k Sosáči.'
-    if stream_user and stream_pass:
-        s_hash = api.streamuj_password_hash(stream_pass)
-        try:
-            acc = api.StreamujClient(streamuj.provider, stream_user, s_hash).check_user()
-        except api.ApiError as e:
-            return False, 'Streamuj: %s' % e
-        if not acc['valid']:
-            return False, 'Streamuj: špatné jméno nebo heslo.'
-        set_setting('streamuj_user', stream_user)
+        acc = {'valid': False}
+        msgs.append('Streamuj: %s' % e)
+    if acc.get('valid'):
+        ok = True
+        set_setting('streamuj_user', user)
         set_setting('streamuj_hash', s_hash)
-        msg += ' Streamuj %s.' % ('s VIP' if acc['vip'] else 'bez VIP (jen ukázky)')
-    set_setting('sosac_user', sosac_user)
-    set_setting('sosac_hash', sosac_hash)
-    clear_cache()
-    return True, msg
+        msgs.append('Přihlášeno, %s.' % ('VIP aktivní' if acc.get('vip') else 'bez VIP (jen ukázky)'))
+    elif not msgs:
+        msgs.append('Streamuj: špatné jméno nebo heslo.')
+
+    sosac_hash = api.sosac_password_hash(user, password)
+    try:
+        api.SosacClient(sosac.domain, user, sosac_hash).verify()
+        ok = True
+        set_setting('sosac_user', user)
+        set_setting('sosac_hash', sosac_hash)
+    except api.ApiError as e:
+        log('Sosáč s tímhle účtem neprošel: %s' % e, xbmc.LOGWARNING)
+
+    if ok:
+        clear_cache()
+    return ok, ' '.join(msgs)
 
 
 class PairDialog(xbmcgui.WindowXMLDialog):
@@ -154,7 +160,7 @@ class PairDialog(xbmcgui.WindowXMLDialog):
                 if form.get('code', '').strip() != dialog.code:
                     return self._page('Kód nesedí. Opiš ho z televize.')
                 dialog.setProperty('p.status', 'Ověřuji účet…')
-                ok, msg = save_login(form.get('su', '').strip(), form.get('sp', ''), form.get('tu', '').strip(), form.get('tp', ''))
+                ok, msg = save_login(form.get('su', '').strip(), form.get('sp', ''))
                 dialog.setProperty('p.status', msg)
                 self._page(msg + (' Můžeš zavřít tuhle stránku.' if ok else ''), ok)
                 if ok:
@@ -182,15 +188,13 @@ class PairDialog(xbmcgui.WindowXMLDialog):
 
 def keyboard_login():
     d = xbmcgui.Dialog()
-    user = d.input('Sosáč: jméno')
+    user = d.input('Streamuj.tv: jméno')
     if not user:
         return False
-    pw = d.input('Sosáč: heslo', option=xbmcgui.ALPHANUM_HIDE_INPUT)
+    pw = d.input('Streamuj.tv: heslo', option=xbmcgui.ALPHANUM_HIDE_INPUT)
     if not pw:
         return False
-    s_user = d.input('Streamuj.tv: jméno (pro přehrávání, jde přeskočit)')
-    s_pw = d.input('Streamuj.tv: heslo', option=xbmcgui.ALPHANUM_HIDE_INPUT) if s_user else ''
-    ok, msg = save_login(user, pw, s_user, s_pw)
+    ok, msg = save_login(user.strip(), pw)
     d.ok('OpenSosacTV', msg)
     return ok
 

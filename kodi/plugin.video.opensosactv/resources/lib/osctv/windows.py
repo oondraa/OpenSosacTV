@@ -673,18 +673,16 @@ def profile_menu(catalog):
     from .kodi import setting, addon
     from .pairing import keyboard_login, pair
     d = xbmcgui.Dialog()
-    if is_logged_in():
-        stream = setting('streamuj_user')
-        opts = ['Účet Sosáč: %s' % setting('sosac_user'),
-                'Účet Streamuj: %s' % (stream or 'nepřipojen (jen ukázky)'),
+    if is_logged_in() or setting('streamuj_user'):
+        opts = ['Účet: %s (změnit)' % (setting('streamuj_user') or setting('sosac_user')),
                 'Nastavení přehrávání', 'Odhlásit']
         i = d.select('Profil', opts)
-        if i in (0, 1):
+        if i == 0:
             return pair()
-        if i == 2:
+        if i == 1:
             addon().openSettings()
             return True
-        if i == 3 and d.yesno('OpenSosacTV', 'Odhlásit z tohoto zařízení?'):
+        if i == 2 and d.yesno('OpenSosacTV', 'Odhlásit z tohoto zařízení?'):
             for k in ('sosac_user', 'sosac_hash', 'streamuj_user', 'streamuj_hash'):
                 set_setting(k, '')
             clear_cache()
@@ -702,9 +700,9 @@ def profile_menu(catalog):
 
 def main():
     from .kodi import setting
-    if not is_logged_in() and setting('asked_login') != 'true':
+    if not is_logged_in() and not setting('streamuj_user') and setting('asked_login') != 'true':
         set_setting('asked_login', 'true')
-        if xbmcgui.Dialog().yesno('OpenSosacTV', 'Přihlásit se k účtu Sosáč?[CR]Bez účtu uvidíš katalog, ale ne svůj seznam a rozkoukané.',
+        if xbmcgui.Dialog().yesno('OpenSosacTV', 'Přihlásit se účtem Streamuj.tv?[CR]Bez účtu s VIP se přehrají jen ukázky.',
                                   nolabel='Později', yeslabel='Přihlásit'):
             from .pairing import pair
             pair()
