@@ -11,10 +11,13 @@
  */
 export type InputMode = 'keys' | 'pointer';
 
-let touch = typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
+/** Aplikace OpenSosacTV pro Android TV (WebView): jen ovladač, žádný dotyk ani myš. */
+export const TV_APP = typeof navigator !== 'undefined' && /OpenSosacTV-TV/.test(navigator.userAgent);
+
+let touch = !TV_APP && typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches;
 
 let mode: InputMode =
-  typeof matchMedia !== 'undefined' && matchMedia('(hover: none), (pointer: coarse)').matches ? 'pointer' : 'keys';
+  !TV_APP && typeof matchMedia !== 'undefined' && matchMedia('(hover: none), (pointer: coarse)').matches ? 'pointer' : 'keys';
 
 const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Backspace', 'GoBack', 'BrowserBack']);
 

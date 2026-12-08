@@ -26,6 +26,7 @@ import { formatClock } from '../format';
 import { isRestart, play, recallItem } from '../itemStore';
 import { goBack, navigate } from '../router';
 import { storage } from '../../lib/storage';
+import { TV_APP } from '../input';
 
 const HIDE_AFTER_MS = 3200;
 const SEEK_STEP = 10;
@@ -120,7 +121,7 @@ function NativePlayer({ kind, id, serialId }: Props) {
   /* ------------- Viditelnost ovládání ------------- */
   const [visible, setVisible] = useState(true);
   const [sheet, setSheet] = useState<'settings' | 'subs' | null>(null);
-  const [touchUI, setTouchUI] = useState(() => matchMedia('(hover: none)').matches);
+  const [touchUI, setTouchUI] = useState(() => !TV_APP && matchMedia('(hover: none)').matches);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const overControls = useRef(false);
 

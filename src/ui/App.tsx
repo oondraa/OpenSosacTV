@@ -80,7 +80,14 @@ function Shell() {
       return;
     }
     document.querySelector('.screen')?.scrollTo({ top: 0, behavior: 'smooth' });
-    if (!phone && !getCurrentFocusKey()?.startsWith('nav')) void setFocus('nav-home');
+    const onNav = getCurrentFocusKey()?.startsWith('nav');
+    // Aplikace pro Android TV: Zpět na liště na Domů aplikaci zavře, jako u Netflixu.
+    const android = (window as { OsctvAndroid?: { exit(): void } }).OsctvAndroid;
+    if (onNav && android) {
+      android.exit();
+      return;
+    }
+    if (!phone && !onNav) void setFocus('nav-home');
   };
 
   useEffect(() => installBackGuard(() => back.current()), []);
