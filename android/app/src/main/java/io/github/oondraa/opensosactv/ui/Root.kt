@@ -213,7 +213,7 @@ private fun Rail(nav: Nav, initial: String?, onFocus: (Boolean) -> Unit) {
         Column(
             Modifier
                 .fillMaxHeight()
-                .padding(start = 10.dp, top = 22.dp, bottom = 24.dp)
+                .padding(start = 30.dp, top = 26.dp, bottom = 26.dp)
                 .onFocusChanged { expanded = it.hasFocus; onFocus(it.hasFocus) }
                 // Do lišty se vstupuje vždy na vybranou záložku, ven šipkou doprava do obsahu.
                 .focusProperties {
@@ -245,7 +245,7 @@ private fun Rail(nav: Nav, initial: String?, onFocus: (Boolean) -> Unit) {
     }
 }
 
-private val RAIL_OPEN = 210.dp
+private val RAIL_OPEN = 232.dp
 
 @Composable
 private fun RailItem(nav: Nav, tab: Tab, p: Float, icon: @Composable (Color) -> Unit) {
@@ -258,7 +258,7 @@ private fun RailItem(nav: Nav, tab: Tab, p: Float, icon: @Composable (Color) -> 
             .graphicsLayer { val k = if (focused) 1.04f else 1f; scaleX = k; scaleY = k }
             .height(42.dp)
             // Sbalená je položka jen ikona: šipka doleva z obsahu ji pak spolehlivě najde.
-            .width(42.dp + (RAIL_OPEN - 42.dp - 24.dp) * p)
+            .width(42.dp + (RAIL_OPEN - 42.dp - 44.dp) * p)
             .clip(CircleShape)
             .background(if (focused) C.ink else Color.Transparent)
             .drawBehind {

@@ -51,7 +51,7 @@ object T {
 }
 
 object D {
-    val gutter = 64.dp        // obsah začíná za lištou (= TV safe area)
+    val gutter = 88.dp        // obsah začíná za lištou (= TV safe area)
     val rail = 44.dp
     val posterW = 100.dp
     val posterH = 150.dp
