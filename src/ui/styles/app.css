@@ -811,22 +811,6 @@ img { display: block; }
 
 /* =========================== Přehrávač =========================== */
 
-/* Vložený přehrávač Streamuj (bez připojeného účtu Streamuj). */
-.player--embed { display: flex; flex-direction: column; }
-.embed__bar {
-  flex: none;
-  height: 6rem;
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  padding: 0 var(--gutter);
-  background: var(--bg);
-  border-bottom: 1px solid var(--hair);
-}
-.embed__bar .player__title b { font-size: 1.5rem; }
-.embed__bar .player__title span { font-size: 1rem; }
-.embed__hint { max-width: 26rem; text-align: right; }
-.embed__frame { flex: 1; width: 100%; border: 0; background: #000; }
 
 
 .player { position: fixed; inset: 0; z-index: 50; background: #000; }
@@ -1181,9 +1165,6 @@ img { display: block; }
   .next-card { left: 1rem; right: 1rem; bottom: 9rem; width: auto; }
   .toast { top: calc(1rem + env(safe-area-inset-top)); max-width: calc(100% - 2rem); text-align: center; }
 
-  .embed__bar { height: calc(3.5rem + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 0.75rem 0; gap: 0.75rem; }
-  .embed__bar .player__title b { font-size: 1rem; }
-  .embed__hint { display: none; }
 }
 
 /* =========================== Zhlédnuto u epizod =========================== */
@@ -1242,3 +1223,7 @@ img { display: block; }
   .dback { top: 6.25rem; left: calc((var(--rail) - 3.5rem) / 2); z-index: 31; }
   .row__arrow--left { left: calc(var(--rail) + 0.25rem); }
 }
+
+/* Připojení účtu Streamuj (Profil) */
+.connect__fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+@media (max-width: 600px) { .connect__fields { grid-template-columns: 1fr; } }

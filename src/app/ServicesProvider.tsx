@@ -11,10 +11,11 @@ import {
   loadPreferences,
   loadSession,
   login as apiLogin,
+  verifyStreamuj,
   savePreferences,
   saveSession,
 } from '../api';
-import type { ClientPreferences, Clients, LoginInput, ServiceSettings, Session } from '../api';
+import type { ClientPreferences, Clients, LoginInput, ServiceSettings, Session, StreamujAccount } from '../api';
 import { ProfilesProvider } from './ProfilesProvider';
 
 interface ServicesValue {
@@ -26,7 +27,12 @@ interface ServicesValue {
   clients: Clients;
   /** Přihlášen k Sosáči (katalog, fronta, rozkoukané). */
   isLoggedIn: boolean;
+  /** Připojený účet Streamuj: celá videa místo ukázky. */
+  hasStreamuj: boolean;
   login(input: LoginInput): Promise<void>;
+  /** Připojí nebo změní účet Streamuj u existující session. */
+  connectStreamuj(username: string, password: string): Promise<StreamujAccount>;
+  disconnectStreamuj(): void;
   logout(): void;
   updatePreferences(patch: Partial<ClientPreferences>): void;
 }
@@ -87,6 +93,31 @@ function ServicesState({ children }: { children: ReactNode }) {
     [settings, preferences, queryClient],
   );
 
+  const connectStreamuj = useCallback(
+    async (username: string, password: string) => {
+      const { credentials, account } = await verifyStreamuj(username, password, settings, preferences);
+      setSession((prev) => {
+        const next: Session = {
+          ...prev,
+          streamuj: credentials,
+          streamujAccount: { userId: account.userId, vip: account.vip, vipUntil: account.vipUntil?.toISOString() },
+        };
+        saveSession(next);
+        return next;
+      });
+      return account;
+    },
+    [settings, preferences],
+  );
+
+  const disconnectStreamuj = useCallback(() => {
+    setSession((prev) => {
+      const next: Session = { sosac: prev.sosac, streamuj: null };
+      saveSession(next);
+      return next;
+    });
+  }, []);
+
   const logout = useCallback(() => {
     clearSession();
     setSession(EMPTY_SESSION);
@@ -109,11 +140,14 @@ function ServicesState({ children }: { children: ReactNode }) {
       preferences,
       clients,
       isLoggedIn: session.sosac !== null,
+      hasStreamuj: !!session.streamuj,
       login,
+      connectStreamuj,
+      disconnectStreamuj,
       logout,
       updatePreferences,
     }),
-    [ready, settings, session, preferences, clients, login, logout, updatePreferences],
+    [ready, settings, session, preferences, clients, login, connectStreamuj, disconnectStreamuj, logout, updatePreferences],
   );
 
   // Profily patří k účtu: klíč zajistí, že se po přihlášení jiným účtem načtou jeho.

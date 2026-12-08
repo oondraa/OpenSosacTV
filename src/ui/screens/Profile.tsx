@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ArrowRightIcon, CaretRightIcon, SignOutIcon } from '@phosphor-icons/react';
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation';
 import { useProfiles, useServices } from '../../app';
+import { STREAM_QUALITIES } from '../../api';
+import type { StreamQuality } from '../../api';
 import { useStage } from '../components/Backdrop';
 import { Button, Chip } from '../components/Buttons';
 import { FocusGroup, Pressable } from '../components/focus';
@@ -87,8 +89,8 @@ function Login() {
             />
           </FocusGroup>
           <p className="note" style={{ marginTop: '1.5rem' }}>
-            Filmy hraje přehrávač Streamuj, stejně jako na sosac.tv. Celé filmy pustí, když jsi v prohlížeči přihlášený na
-            streamuj.tv. Heslo se neukládá, v zařízení zůstává jen jeho otisk a jde jen na Sosáč.
+            Filmy se přehrávají ze Streamuj.tv. Celé je pustí až účet Streamuj s VIP, ten připojíš v Profilu. Heslo se
+            neukládá, v zařízení zůstává jen jeho otisk a jde jen na Sosáč.
           </p>
         </div>
       </div>
@@ -98,10 +100,28 @@ function Login() {
 
 /* ============================ Nastavení ============================ */
 
+const LANGUAGE_PRESETS: Array<{ label: string; value: string[] }> = [
+  { label: 'Čeština, pak slovenština', value: ['CZ', 'SK', 'EN'] },
+  { label: 'Slovenština, pak čeština', value: ['SK', 'CZ', 'EN'] },
+  { label: 'Původní znění (EN)', value: ['EN', 'CZ', 'SK'] },
+];
+
+const QUALITY_LABEL: Record<StreamQuality, string> = { UHD: '4K', FHD: 'Full HD', HD: 'HD', SD: 'SD (úspora dat)' };
+
+function cycle<T>(list: readonly T[], current: T): T {
+  const i = list.indexOf(current);
+  return list[(i + 1) % list.length]!;
+}
+
 function Settings() {
-  const { session, logout, settings } = useServices();
+  const { session, preferences, updatePreferences, logout, settings, hasStreamuj, disconnectStreamuj } = useServices();
   const { active } = useProfiles();
+  const [connecting, setConnecting] = useState(false);
   useInitialFocus([`profile-${active.id}`]);
+
+  const langIdx = Math.max(0, LANGUAGE_PRESETS.findIndex((p) => p.value.join() === preferences.stream.languages.join()));
+  const vip = session.streamujAccount?.vipUntil ? new Date(session.streamujAccount.vipUntil) : undefined;
+  const vipActive = vip ? vip > new Date() : !!session.streamujAccount?.vip;
 
   return (
     <div className="center">
@@ -111,18 +131,48 @@ function Settings() {
           <h1 className="display display--md">{active.name}</h1>
           <div className="meta">
             <span>Účet Sosáč: {session.sosac?.username}</span>
+            {hasStreamuj && <span>Streamuj: {session.streamuj?.username}</span>}
+            {hasStreamuj && (
+              <span className="tag" style={vipActive ? { background: 'rgba(48,209,88,0.18)' } : undefined}>
+                {vipActive ? (vip ? `VIP do ${vip.toLocaleDateString('cs')}` : 'VIP aktivní') : 'Bez VIP, přehraje se jen ukázka'}
+              </span>
+            )}
           </div>
         </div>
 
         <Profiles />
 
+        {(connecting || !hasStreamuj) && <ConnectStreamuj open={connecting} onOpen={() => setConnecting(true)} onDone={() => setConnecting(false)} />}
+
         <div className="bezel">
           <FocusGroup className="bezel__core" focusKey="settings-list" style={{ padding: '0.75rem', display: 'grid', gap: '0.25rem' }}>
+            {hasStreamuj && (
+              <>
+                <SettingRow
+                  label="Kvalita"
+                  value={QUALITY_LABEL[preferences.stream.quality]}
+                  onPress={() => updatePreferences({ stream: { ...preferences.stream, quality: cycle(STREAM_QUALITIES, preferences.stream.quality) } })}
+                />
+                <SettingRow
+                  label="Jazyk"
+                  value={LANGUAGE_PRESETS[langIdx]!.label}
+                  onPress={() => updatePreferences({ stream: { ...preferences.stream, languages: LANGUAGE_PRESETS[(langIdx + 1) % LANGUAGE_PRESETS.length]!.value } })}
+                />
+                <SettingRow
+                  label="Titulky u cizího zvuku"
+                  value={preferences.autoSubtitles ? 'Zapnout automaticky' : 'Vypnuté'}
+                  onPress={() => updatePreferences({ autoSubtitles: !preferences.autoSubtitles })}
+                />
+                <SettingRow label="Server Streamuj" value={`Lokace ${preferences.location}`} onPress={() => updatePreferences({ location: preferences.location === 1 ? 2 : 1 })} />
+              </>
+            )}
             <SettingRow label="Diagnostika připojení" value="Otevřít" onPress={() => window.open(`${import.meta.env.BASE_URL}diagnostics.html`, '_blank')} />
           </FocusGroup>
         </div>
 
         <FocusGroup className="detail__actions" focusKey="settings-actions">
+          {hasStreamuj && !connecting && <Button label="Změnit účet Streamuj" onPress={() => setConnecting(true)} />}
+          {hasStreamuj && !connecting && <Button label="Odpojit Streamuj" onPress={disconnectStreamuj} />}
           <Button label="Odhlásit" icon={<SignOutIcon />} onPress={logout} />
         </FocusGroup>
         <p className="note">
@@ -209,5 +259,67 @@ function SettingRow({ label, value, onPress, focusKey }: { label: string; value:
         <CaretRightIcon />
       </span>
     </Pressable>
+  );
+}
+
+/** Připojení účtu Streamuj k existující session: celá videa místo ukázky. */
+function ConnectStreamuj({ open, onOpen, onDone }: { open: boolean; onOpen: () => void; onDone: () => void }) {
+  const { connectStreamuj } = useServices();
+  const [user, setUser] = useState('');
+  const [pass, setPass] = useState('');
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (busy || !user || !pass) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await connectStreamuj(user, pass);
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+      void setFocus('connect-tu');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="bezel">
+      <FocusGroup className="bezel__core" focusKey="connect-streamuj" style={{ padding: '1.75rem', display: 'grid', gap: '1rem' }}>
+        <div className="group-title" style={{ margin: 0 }}>
+          Streamuj.tv <small>bez něj se přehraje jen ukázka</small>
+        </div>
+        {open ? (
+          <>
+            <div className="connect__fields">
+              <FocusInput focusKey="connect-tu" placeholder="Jméno na Streamuj" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" />
+              <FocusInput focusKey="connect-tp" placeholder="Heslo" type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="off" onSubmit={() => void submit()} />
+            </div>
+            <p className="error" role="alert" style={{ margin: 0 }}>{error}</p>
+            <div className="detail__actions" style={{ marginTop: 0 }}>
+              <Button variant="primary" label={busy ? 'Ověřuji…' : 'Připojit'} icon={<ArrowRightIcon />} onPress={() => void submit()} disabled={busy} />
+              <Button label="Zrušit" onPress={onDone} />
+            </div>
+          </>
+        ) : (
+          <div className="detail__actions" style={{ marginTop: 0 }}>
+            <Button
+              focusKey="connect-open"
+              label="Připojit Streamuj"
+              icon={<ArrowRightIcon />}
+              onPress={() => {
+                onOpen();
+                setTimeout(() => void setFocus('connect-tu'), 50);
+              }}
+            />
+          </div>
+        )}
+        <p className="note" style={{ margin: 0 }}>
+          Celé filmy pustí jen účet s VIP. Heslo se neukládá, zůstává jen jeho otisk a jde jen na Streamuj.
+        </p>
+      </FocusGroup>
+    </div>
   );
 }

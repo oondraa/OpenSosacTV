@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.3.0',
+    date: '2026-12-08',
+    items: [
+      {
+        title: 'Vlastní přehrávač místo Streamuj',
+        text: 'Filmy hrají přes celou obrazovku v našem přehrávači: výběr kvality a jazyka, titulky, pokračování a další díl. Celá videa pustí účet Streamuj s VIP, připojíš ho v Profilu. Bez něj se přehraje ukázka.',
+      },
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-10-15',
     items: [
