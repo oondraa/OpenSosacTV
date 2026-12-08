@@ -130,6 +130,7 @@ fun OsctvRoot(repo: Repo) {
     val account by repo.account.collectAsState()
     val activity = LocalContext.current as? Activity
     var railFocused by remember { mutableStateOf(false) }
+    var askExit by remember { mutableStateOf(false) }
 
     // Zpět: z obrazovky nad lištou o krok zpět; na kartě → lišta; na liště mimo Domů → Domů; jinak konec.
     BackHandler {
@@ -137,7 +138,7 @@ fun OsctvRoot(repo: Repo) {
             nav.stack.isNotEmpty() -> nav.stack.removeAt(nav.stack.lastIndex)
             !railFocused -> runCatching { nav.railFocus.requestFocus() }
             nav.tab != Tab.HOME -> nav.tab = Tab.HOME
-            else -> activity?.finish()
+            else -> askExit = true
         }
     }
 
@@ -199,6 +200,7 @@ fun OsctvRoot(repo: Repo) {
         splash = false
     }
     AnimatedVisibility(splash, enter = fadeIn(tween(0)), exit = fadeOut(tween(500)) + scaleOut(tween(700), targetScale = 1.06f)) { Splash() }
+    if (askExit) ExitDialog(onExit = { activity?.finish() }, onStay = { askExit = false })
     }
     // Po přihlášení nebo odhlášení se Domů načte znovu.
     LaunchedEffect(account) { home.rows = null; home.hero = null; home.focusRow = 0; home.focusItem = 0 }
@@ -303,5 +305,25 @@ fun LogoMark(modifier: Modifier) {
         val tri = Path().apply { moveTo(27.5f * u, 22.75f * u); lineTo(41.25f * u, 32 * u); lineTo(27.5f * u, 41.25f * u); close() }
         drawPath(tri, Color.White)
         drawPath(tri, Color.White, style = Stroke(2.75f * u, join = StrokeJoin.Round))
+    }
+}
+
+/** Zavřít aplikaci? Fokus rovnou na Zavřít, takže stačí ještě jednou OK. */
+@Composable
+private fun ExitDialog(onExit: () -> Unit, onStay: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onStay) {
+        val ok = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { delay(30); runCatching { ok.requestFocus() } }
+        androidx.compose.foundation.layout.Column(
+            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(D.radiusLg))
+                .background(Color(0xFF1C1C1E)).padding(horizontal = 36.dp, vertical = 28.dp),
+        ) {
+            Txt("Zavřít OpenSosacTV?", T.title)
+            androidx.compose.foundation.layout.Spacer(Modifier.height(20.dp))
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                Pill("Zavřít", onExit, Modifier.focusRequester(ok), primary = true)
+                Pill("Zůstat", onStay)
+            }
+        }
     }
 }
