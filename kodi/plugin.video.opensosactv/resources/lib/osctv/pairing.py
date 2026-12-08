@@ -10,6 +10,7 @@ import html
 import random
 import socket
 import threading
+import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
@@ -18,7 +19,7 @@ import xbmc
 import xbmcgui
 
 from . import api
-from .kodi import addon_path, clear_cache, set_setting
+from .kodi import addon_path, clear_cache, log, set_setting
 
 PORTS = (8765, 8766, 8767, 48765)
 
@@ -125,7 +126,8 @@ class PairDialog(xbmcgui.WindowXMLDialog):
 
             def _page(self, msg='', ok=False):
                 block = '<div class="msg%s">%s</div>' % (' ok' if ok else '', html.escape(msg)) if msg else ''
-                body = (PAGE % {'msg': block}).encode('utf-8')
+                # Ne PAGE % ...: CSS obsahuje '100%', formátování by spadlo.
+                body = PAGE.replace('%(msg)s', block).encode('utf-8')
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html; charset=utf-8')
                 self.send_header('Content-Length', str(len(body)))
@@ -133,9 +135,20 @@ class PairDialog(xbmcgui.WindowXMLDialog):
                 self.wfile.write(body)
 
             def do_GET(self):
-                self._page()
+                try:
+                    self._page()
+                except Exception:
+                    log('přihlášení přes síť, GET: %s' % traceback.format_exc(), xbmc.LOGERROR)
+                    raise
 
             def do_POST(self):
+                try:
+                    self._post()
+                except Exception:
+                    log('přihlášení přes síť, POST: %s' % traceback.format_exc(), xbmc.LOGERROR)
+                    raise
+
+            def _post(self):
                 n = int(self.headers.get('Content-Length') or 0)
                 form = dict((k, v[0]) for k, v in urllib.parse.parse_qs(self.rfile.read(min(n, 8192)).decode('utf-8')).items())
                 if form.get('code', '').strip() != dialog.code:
