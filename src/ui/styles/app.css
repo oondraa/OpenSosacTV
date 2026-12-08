@@ -998,7 +998,7 @@ img { display: block; }
 }
 
 .sheet__scrim { position: absolute; inset: 0; }
-.player .toast { top: auto; bottom: 7.5rem; max-width: calc(100% - 2rem); text-align: center; }
+.player .toast { pointer-events: none; top: auto; bottom: 7.5rem; max-width: calc(100% - 2rem); text-align: center; }
 .setting.is-active { color: var(--ink); }
 .setting .picon { width: 1.25rem; height: 1.25rem; }
 .sheet {
