@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
@@ -48,6 +49,9 @@ import io.github.oondraa.opensosactv.data.Repo
 import io.github.oondraa.opensosactv.data.Row
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val ROWS_TOP = 236.dp
+private val HERO_H = 190.dp
 
 /** Stav Domů žije v Root, takže po návratu z detailu se nic nenačítá znovu a fokus je tam, kde byl. */
 class HomeModel(private val repo: Repo) {
@@ -131,14 +135,16 @@ private fun Hero(item: Title?, reason: String?) {
         }
         Scrims()
         val it = shown ?: return
-        Column(Modifier.padding(start = D.gutter, top = 34.dp).widthIn(max = 560.dp)) {
+        // Pevná výška nad řadami: dlouhý název ani popis nikdy nevlezou do nadpisu řady.
+        Column(Modifier.padding(start = D.gutter, top = 34.dp).widthIn(max = 560.dp).height(HERO_H).clipToBounds()) {
             if (!reason.isNullOrEmpty()) {
                 Box(Modifier.clip(CircleShape).background(C.accentSoft).padding(horizontal = 9.dp, vertical = 3.dp)) {
                     Txt(reason, T.small.copy(color = C.ink))
                 }
                 Spacer(Modifier.height(8.dp))
             }
-            Txt(it.displayTitle, T.display, maxLines = 2)
+            // Dlouhé názvy menším písmem, vždy na jeden řádek.
+            Txt(it.displayTitle, if (it.displayTitle.length > 22) T.displaySm else T.display, maxLines = 1)
             Spacer(Modifier.height(8.dp))
             MetaLine(it)
             Spacer(Modifier.height(8.dp))
@@ -147,7 +153,8 @@ private fun Hero(item: Title?, reason: String?) {
                 Txt(it.genres.take(3).joinToString(", "), T.meta)
             }
             Spacer(Modifier.height(10.dp))
-            Txt(it.description ?: "", T.body, maxLines = 3)
+            // Popis dostane jen zbývající místo a zkrátí se trojtečkou.
+            Txt(it.description ?: "", T.body, Modifier.weight(1f, fill = false), maxLines = 3)
         }
     }
 }
@@ -171,7 +178,7 @@ private fun HomeRows(rows: List<Row>, model: HomeModel, nav: Nav) {
     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot(rowTopPx)) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(top = 236.dp),
+            modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP),
             contentPadding = PaddingValues(bottom = 300.dp),
         ) {
             itemsIndexed(rows, key = { _, r -> r.id }) { ri, row ->

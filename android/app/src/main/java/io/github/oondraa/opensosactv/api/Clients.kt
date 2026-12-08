@@ -126,6 +126,11 @@ class SosacClient(
         if (kind == Kind.SERIAL) page("serials/lists/by-genre", mapOf("g" to genre), page, Normalize::serial)
         else page("movies/lists/by-genre", mapOf("g" to genre), page, Normalize::movie)
 
+    /** Abecední výpis. `letter` "0" = čísla a ostatní znaky. */
+    fun az(kind: Kind, letter: String, page: Int = 1): Page =
+        if (kind == Kind.SERIAL) page("serials/lists/a-z", mapOf("l" to letter.lowercase()), page, Normalize::serial)
+        else page("movies/lists/a-z", mapOf("l" to letter.lowercase()), page, Normalize::movie)
+
     fun search(kind: Kind, query: String, page: Int = 1): Page =
         if (kind == Kind.SERIAL) page("serials/simple-search", mapOf("q" to query), page, Normalize::serial)
         else page("movies/simple-search", mapOf("q" to query), page, Normalize::movie)

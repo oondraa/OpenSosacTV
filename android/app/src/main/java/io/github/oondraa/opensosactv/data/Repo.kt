@@ -161,6 +161,7 @@ class Repo(context: Context) {
     suspend fun serials(list: String, page: Int = 1): Page = cached("${userKey()}:s:$list:$page", ttl(list)) { io { sosac().serials(list, page) } }
     suspend fun episodes(list: String, page: Int = 1): Page = cached("${userKey()}:e:$list:$page", LIST_TTL) { io { sosac().episodes(list, page) } }
     suspend fun genre(kind: Kind, slug: String, page: Int = 1): Page = cached("${userKey()}:$kind:g:$slug:$page", LIST_TTL) { io { sosac().genre(kind, slug, page) } }
+    suspend fun az(kind: Kind, letter: String, page: Int = 1): Page = cached("az:$kind:$letter:$page", LIST_TTL) { io { sosac().az(kind, letter, page) } }
     suspend fun search(kind: Kind, q: String): Page = io { sosac().search(kind, q) }
 
     private fun ttl(list: String) = if (list in SosacClient.PERSONAL) PERSONAL_TTL else LIST_TTL

@@ -34,6 +34,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -189,6 +190,15 @@ fun OsctvRoot(repo: Repo) {
             }
         }
     }
+    // Úvodní obrazovka: aspoň do konce animace, pak dokud se nenačte Domů (nejdéle pár sekund).
+    var splash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(1600)
+        var waited = 0
+        while (home.rows == null && home.error == null && waited < 6000) { delay(100); waited += 100 }
+        splash = false
+    }
+    AnimatedVisibility(splash, enter = fadeIn(tween(0)), exit = fadeOut(tween(500)) + scaleOut(tween(700), targetScale = 1.06f)) { Splash() }
     }
     // Po přihlášení nebo odhlášení se Domů načte znovu.
     LaunchedEffect(account) { home.rows = null; home.hero = null; home.focusRow = 0; home.focusItem = 0 }

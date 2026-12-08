@@ -40,6 +40,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -148,6 +149,7 @@ fun TvField(
 ) {
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -160,9 +162,20 @@ fun TvField(
         modifier = modifier
             .onFocusChanged { focused = it.isFocused; if (it.isFocused) keyboard?.hide() }
             .onPreviewKeyEvent {
-                if (it.type == KeyEventType.KeyUp && (it.key == Key.DirectionCenter || it.key == Key.Enter)) {
-                    keyboard?.show(); true
-                } else false
+                // Šipky sem dojdou jen se zavřenou klávesnicí (otevřenou je ovládá ona):
+                // pak mají přesouvat fokus, ne kurzor, jinak z políčka nejde odejít.
+                val dir = when (it.key) {
+                    Key.DirectionLeft -> FocusDirection.Left
+                    Key.DirectionRight -> FocusDirection.Right
+                    Key.DirectionUp -> FocusDirection.Up
+                    Key.DirectionDown -> FocusDirection.Down
+                    else -> null
+                }
+                when {
+                    dir != null -> { if (it.type == KeyEventType.KeyDown) focusManager.moveFocus(dir); true }
+                    it.type == KeyEventType.KeyUp && (it.key == Key.DirectionCenter || it.key == Key.Enter) -> { keyboard?.show(); true }
+                    else -> false
+                }
             },
         decorationBox = { inner ->
             Box(
@@ -202,15 +215,80 @@ fun SearchScreen(repo: Repo, nav: Nav) {
         searching = false
     }
 
+    var az by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(C.bg).padding(top = 32.dp)) {
-        Txt("Hledat", T.displaySm, Modifier.padding(start = D.gutter))
+        Txt(if (az) "Podle abecedy" else "Hledat", T.displaySm, Modifier.padding(start = D.gutter))
         Spacer(Modifier.height(14.dp))
-        TvField(query, { query = it }, "Název filmu nebo seriálu", Modifier.padding(start = D.gutter).width(480.dp).focusRequester(field), imeAction = ImeAction.Search)
+        Row(Modifier.padding(start = D.gutter), verticalAlignment = Alignment.CenterVertically) {
+            if (!az) {
+                TvField(query, { query = it }, "Název filmu nebo seriálu", Modifier.width(480.dp).focusRequester(field), imeAction = ImeAction.Search)
+                Spacer(Modifier.width(12.dp))
+            }
+            // Přepínač vpravo vedle hledání: procházení podle písmen.
+            Pill(if (az) "Hledat podle názvu" else "A–Z", { az = !az }, icon = if (az) R.drawable.ic_magnifying_glass else R.drawable.ic_sliders_horizontal)
+        }
         Spacer(Modifier.height(8.dp))
-        when {
+        if (az) {
+            AzBrowser(repo, nav)
+        } else when {
             searching && results.isEmpty() -> Loading()
             query.trim().length >= 2 && results.isEmpty() -> Txt("Nic nenalezeno", T.meta, Modifier.padding(start = D.gutter, top = 20.dp))
             else -> PosterGrid(results, nav)
+        }
+    }
+}
+
+private val LETTERS = listOf("0–9") + ('A'..'Z').map { it.toString() }
+
+/** Abecední výpis: Filmy/Seriály, řada písmen (vybírá se OK), mřížka se stránkováním. */
+@Composable
+private fun AzBrowser(repo: Repo, nav: Nav) {
+    var kind by rememberSaveable { mutableStateOf(Kind.MOVIE) }
+    var letter by rememberSaveable { mutableStateOf("A") }
+    val items = remember(kind, letter) { mutableStateListOf<Title>() }
+    var page by remember(kind, letter) { mutableStateOf(0) }
+    var hasMore by remember(kind, letter) { mutableStateOf(true) }
+    var loading by remember(kind, letter) { mutableStateOf(false) }
+    var error by remember(kind, letter) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val grid = rememberLazyGridState()
+
+    suspend fun more() {
+        if (loading || !hasMore) return
+        loading = true
+        try {
+            val p = repo.az(kind, if (letter == "0–9") "0" else letter, page + 1)
+            val known = items.map { it.key }.toHashSet()
+            items.addAll(p.items.filter { it.key !in known })
+            page = p.page
+            hasMore = p.hasMore
+        } catch (e: Exception) {
+            error = e.message
+        }
+        loading = false
+    }
+
+    LaunchedEffect(kind, letter) { more() }
+    LaunchedEffect(grid, kind, letter) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
+            if (last >= items.size - 12) more()
+        }
+    }
+
+    Column {
+        Spacer(Modifier.height(6.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = D.gutter), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            item { Pill("Filmy", { kind = Kind.MOVIE }, selected = kind == Kind.MOVIE) }
+            item { Pill("Seriály", { kind = Kind.SERIAL }, selected = kind == Kind.SERIAL) }
+            item { Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).background(C.hairStrong)) }
+            items(LETTERS) { l -> Pill(l, { letter = l }, selected = l == letter) }
+        }
+        Spacer(Modifier.height(10.dp))
+        when {
+            items.isEmpty() && error != null -> ErrorBox(error!!, { error = null; scope.launch { more() } })
+            items.isEmpty() && loading -> Loading()
+            items.isEmpty() -> Txt("Na tohle písmeno tu nic není.", T.meta, Modifier.padding(start = D.gutter, top = 20.dp))
+            else -> PosterGrid(items, nav, grid)
         }
     }
 }
