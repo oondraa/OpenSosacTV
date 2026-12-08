@@ -4,17 +4,20 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Televize nemá dotyk; aplikace jde nainstalovat i na telefon, ale je dělaná pro ovladač. -->
+    <!-- Televize nemá dotyk; jde nainstalovat i jinam, ale je dělaná pro ovladač. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- Odkazy na video ze Streamuj můžou být i http. -->
     <application
+        android:name=".OsctvApp"
         android:allowBackup="true"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
         android:label="OpenSosacTV"
         android:hardwareAccelerated="true"
-        android:usesCleartextTraffic="${cleartext}"
+        android:largeHeap="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.OpenSosacTV">
 
         <activity
@@ -23,7 +26,7 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
