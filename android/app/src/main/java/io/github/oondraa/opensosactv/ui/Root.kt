@@ -3,6 +3,31 @@
 package io.github.oondraa.opensosactv.ui
 
 import android.app.Activity
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -70,6 +95,12 @@ class Nav {
     val stack = mutableStateListOf<Screen>()
     /** Lišta požádá o fokus (Zpět z obsahu). */
     var railFocus = FocusRequester()
+    /** Obsah záložky (skupina fokusu); vstup do něj vrátí fokus tam, kde naposled byl. */
+    val content = FocusRequester()
+    var contentFocusTick by mutableStateOf(0)
+
+    /** Fokus z lišty do obsahu. Po přepnutí záložky až po vykreslení nové obrazovky. */
+    fun focusContent() { contentFocusTick++ }
 
     fun detail(item: Title) {
         // Epizoda z řady „Nové epizody“ otevře svůj seriál.
@@ -117,8 +148,33 @@ fun OsctvRoot(repo: Repo) {
             is Screen.Player -> holder.SaveableStateProvider("player") { PlayerScreen(repo, top.item, top.seasons, top.fromStart, nav) }
             is Screen.Detail -> holder.SaveableStateProvider("detail-${top.item.key}") { DetailScreen(repo, top.item, nav) }
             null -> {
+                val focusManager = LocalFocusManager.current
+                LaunchedEffect(nav.contentFocusTick) {
+                    if (nav.contentFocusTick == 0) return@LaunchedEffect
+                    // Nová obrazovka může mít karty až po načtení, proto pár pokusů.
+                    repeat(25) {
+                        withFrameNanos { }
+                        runCatching { nav.content.requestFocus() }
+                        withFrameNanos { }
+                        if (!railFocused) return@LaunchedEffect
+                        delay(80)
+                    }
+                }
                 holder.SaveableStateProvider("tab-${nav.tab}") {
-                    Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .focusRequester(nav.content)
+                            .focusRestorer()
+                            // Šipka doleva, když už v obsahu nikam nevede, skočí na lištu.
+                            .onKeyEvent {
+                                if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionLeft) {
+                                    if (!focusManager.moveFocus(FocusDirection.Left)) runCatching { nav.railFocus.requestFocus() }
+                                    true
+                                } else false
+                            }
+                            .focusGroup(),
+                    ) {
                         when (nav.tab) {
                             Tab.HOME -> HomeScreen(home, nav)
                             Tab.MOVIES -> BrowseScreen(repo, io.github.oondraa.opensosactv.api.Kind.MOVIE, nav)
@@ -129,7 +185,7 @@ fun OsctvRoot(repo: Repo) {
                         }
                     }
                 }
-                Rail(nav, account.loggedIn, onFocus = { railFocused = it })
+                Rail(nav, account.name?.take(1)?.uppercase(), onFocus = { railFocused = it })
             }
         }
     }
@@ -138,58 +194,104 @@ fun OsctvRoot(repo: Repo) {
     LaunchedEffect(account) { home.rows = null; home.hero = null; home.focusRow = 0; home.focusItem = 0 }
 }
 
-/** Lišta vlevo: ikony, ve fokusu se roztáhne s popisky přes obsah (jako web). */
+/**
+ * Lišta vlevo jako na webu: sbalená jen ikony bez pozadí, s fokusem se rozbalí
+ * s názvy a obsah za ní ztmavne. Rozbalení je jen průhlednost a posun, nic se
+ * znovu neměří, takže na slabé krabičce neškube.
+ */
 @Composable
-private fun Rail(nav: Nav, loggedIn: Boolean, onFocus: (Boolean) -> Unit) {
+private fun Rail(nav: Nav, initial: String?, onFocus: (Boolean) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Box(
-        Modifier
-            .fillMaxHeight()
-            .width(if (expanded) 260.dp else D.gutter)
-            .background(if (expanded) Brush.horizontalGradient(0f to Color(0xF2050505), 0.75f to Color(0xB3050505), 1f to Color.Transparent) else Brush.horizontalGradient(0f to C.bg, 0.8f to Color(0xE6050505), 1f to Color.Transparent))
-            .onFocusChanged { expanded = it.hasFocus; onFocus(it.hasFocus) }
-            // Do lišty se vstupuje vždy na vybranou záložku.
-            .focusProperties { onEnter = { nav.railFocus.requestFocus() } }
-            .focusGroup(),
-    ) {
-        Ico(R.drawable.ic_play, C.accent, 22.dp, Modifier.padding(start = 21.dp, top = 26.dp))
+    val p by animateFloatAsState(if (expanded) 1f else 0f, tween(220), label = "rail")
+    Box(Modifier.fillMaxHeight().width(RAIL_OPEN)) {
+        // Ztmavení obsahu za rozbalenou lištou.
+        Box(
+            Modifier.fillMaxHeight().width(RAIL_OPEN + 120.dp)
+                .graphicsLayer { alpha = p }
+                .background(Brush.horizontalGradient(0f to Color(0xF7050505), 0.55f to Color(0xEB050505), 1f to Color.Transparent)),
+        )
         Column(
-            Modifier.padding(start = 12.dp).align(Alignment.CenterStart),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier
+                .fillMaxHeight()
+                .padding(start = 10.dp, top = 22.dp, bottom = 24.dp)
+                .onFocusChanged { expanded = it.hasFocus; onFocus(it.hasFocus) }
+                // Do lišty se vstupuje vždy na vybranou záložku, ven šipkou doprava do obsahu.
+                .focusProperties {
+                    onEnter = { nav.railFocus.requestFocus() }
+                }
+                .onPreviewKeyEvent {
+                    if (it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight) { nav.focusContent(); true } else false
+                }
+                .focusGroup(),
         ) {
-            Tab.entries.forEach { tab ->
-                RailItem(tab, nav.tab == tab, expanded, if (tab == nav.tab) Modifier.focusRequester(nav.railFocus) else Modifier) {
-                    nav.tab = tab
+            Row(Modifier.padding(start = 4.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                LogoMark(Modifier.size(28.dp))
+                Row(Modifier.padding(start = 12.dp).graphicsLayer { alpha = p; translationX = (1 - p) * -12f }) {
+                    Txt("Open", T.title.copy(fontWeight = FontWeight.Normal), color = C.ink2)
+                    Txt("Sosac", T.title)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tab.entries.filter { it != Tab.PROFILE }.forEach { tab -> RailItem(nav, tab, p) { Ico(tab.icon, it, 21.dp) } }
+            }
+            Spacer(Modifier.weight(1f))
+            RailItem(nav, Tab.PROFILE, p) { ink ->
+                if (initial == null) Ico(R.drawable.ic_user, ink, 21.dp) else Box(Modifier.size(22.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFFF7A45), Color(0xFFC2185B)))), Alignment.Center) {
+                    Txt(initial, T.small.copy(fontWeight = FontWeight.SemiBold, color = Color.White))
                 }
             }
         }
     }
 }
 
+private val RAIL_OPEN = 210.dp
+
 @Composable
-private fun RailItem(tab: Tab, selected: Boolean, expanded: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun RailItem(nav: Nav, tab: Tab, p: Float, icon: @Composable (Color) -> Unit) {
     var focused by remember { mutableStateOf(false) }
+    val selected = nav.tab == tab
+    val ink = if (focused) Color(0xFF0A0A0A) else if (selected) C.ink else C.ink2
     Row(
-        modifier
+        (if (selected) Modifier.focusRequester(nav.railFocus) else Modifier)
             .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) C.focus else Color.Transparent)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 8.dp)
-            .animateContentSize(),
+            .graphicsLayer { val k = if (focused) 1.04f else 1f; scaleX = k; scaleY = k }
+            .height(42.dp)
+            // Sbalená je položka jen ikona: šipka doleva z obsahu ji pak spolehlivě najde.
+            .width(42.dp + (RAIL_OPEN - 42.dp - 24.dp) * p)
+            .clip(CircleShape)
+            .background(if (focused) C.ink else Color.Transparent)
+            .drawBehind {
+                if (selected) drawRoundRect(
+                    if (focused) Color(0xFF0A0A0A) else C.accent,
+                    topLeft = Offset(2.dp.toPx(), size.height / 2 - 6.dp.toPx()),
+                    size = Size(2.5.dp.toPx(), 12.dp.toPx()),
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+            }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                nav.tab = tab
+                nav.focusContent()
+            }
+            .padding(start = 10.5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            Ico(tab.icon, if (focused) Color(0xFF0A0A0A) else if (selected) C.ink else C.ink3, 20.dp)
-            // Vybraná záložka: oranžová čárka vlevo, jako na webu.
-            if (selected && !focused) Box(Modifier.align(Alignment.CenterStart).padding(end = 0.dp).offset(x = (-9).dp).width(3.dp).height(16.dp).clip(RoundedCornerShape(2.dp)).background(C.accent))
-        }
-        AnimatedVisibility(expanded, enter = fadeIn(), exit = fadeOut()) {
-            Row {
-                Spacer(Modifier.width(12.dp))
-                Txt(tab.label, T.button, color = if (focused) Color(0xFF0A0A0A) else if (selected) C.ink else C.ink2)
-                Spacer(Modifier.width(8.dp))
-            }
-        }
+        Box(Modifier.size(22.dp), Alignment.Center) { icon(ink) }
+        Txt(tab.label, T.button.copy(fontWeight = FontWeight.Medium), Modifier.padding(start = 14.dp).graphicsLayer { alpha = p; translationX = (1 - p) * -10f }, color = ink, maxLines = 1)
+    }
+}
+
+/** Značka z webu: přerušený kroužek s přechodem a bílý trojúhelník. */
+@Composable
+fun LogoMark(modifier: Modifier) {
+    Canvas(modifier) {
+        val u = size.minDimension / 64f
+        val brush = Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF5A36), Color(0xFFE0245E)), Offset.Zero, Offset(size.width, size.height))
+        // strokeDasharray 117 21 na kružnici r=22 (obvod 138): oblouk 305°, mezera začíná na -50°.
+        drawArc(brush, startAngle = -50f, sweepAngle = 305f, useCenter = false,
+            topLeft = Offset(10 * u, 10 * u), size = Size(44 * u, 44 * u), style = Stroke(7 * u, cap = StrokeCap.Round))
+        val tri = Path().apply { moveTo(27.5f * u, 22.75f * u); lineTo(41.25f * u, 32 * u); lineTo(27.5f * u, 41.25f * u); close() }
+        drawPath(tri, Color.White)
+        drawPath(tri, Color.White, style = Stroke(2.75f * u, join = StrokeJoin.Round))
     }
 }
