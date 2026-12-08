@@ -218,12 +218,13 @@ export function useVideoPlayer(videoRef: RefObject<HTMLVideoElement | null>, ini
 
   /* ----- Ovládání pro UI ----- */
   const controls = {
-    play: useCallback(() => void videoRef.current?.play(), [videoRef]),
+    play: useCallback(() => void videoRef.current?.play().catch(() => {}), [videoRef]),
     pause: useCallback(() => videoRef.current?.pause(), [videoRef]),
     toggle: useCallback(() => {
       const v = videoRef.current;
       if (!v) return;
-      if (v.paused) void v.play();
+      // play() při rychlém kliknutí přeruší pause(): to není chyba.
+      if (v.paused) void v.play().catch(() => {});
       else v.pause();
     }, [videoRef]),
     seek: useCallback(

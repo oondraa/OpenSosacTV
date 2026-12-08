@@ -1,29 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowClockwiseIcon,
-  ArrowCounterClockwiseIcon,
-  CaretLeftIcon,
-  CheckIcon,
-  CornersOutIcon,
-  PauseIcon,
-  PlayIcon,
-  SignInIcon,
-  SkipForwardIcon,
-  SubtitlesIcon,
-  WaveformIcon,
-} from '@phosphor-icons/react';
+import type { ReactNode } from 'react';
 import { pause as pauseNav, resume as resumeNav, setFocus, useFocusable } from '@noriginmedia/norigin-spatial-navigation';
 import { useEpisode, useMovie, usePlaybackSource, useRemoteKeys, useSerial, useServices, useVideoPlayer } from '../../app';
 import { formatEpisodeCode, STREAM_QUALITY_HEIGHT } from '../../api';
 import type { Episode, PlayableItem, StreamVariant } from '../../api';
 import { Button } from '../components/Buttons';
 import { FocusGroup, Pressable } from '../components/focus';
+import {
+  IconBack10,
+  IconCheck,
+  IconChevronLeft,
+  IconForward10,
+  IconFullscreen,
+  IconMuted,
+  IconNext,
+  IconPause,
+  IconPip,
+  IconPlay,
+  IconRetry,
+  IconSettings,
+  IconSubtitles,
+  IconVolume,
+} from '../components/PlayerIcons';
 import { formatClock } from '../format';
 import { isRestart, play, recallItem } from '../itemStore';
 import { goBack, navigate } from '../router';
+import { storage } from '../../lib/storage';
 
-const HIDE_AFTER_MS = 4000;
+const HIDE_AFTER_MS = 3200;
 const SEEK_STEP = 10;
+const DOUBLE_TAP_MS = 280;
+const RATES = [0.75, 1, 1.25, 1.5, 2];
+const VOLUME_KEY = 'player-volume';
 
 interface Props {
   kind: 'movie' | 'episode';
@@ -38,6 +46,8 @@ interface Props {
 export function Player(props: Props) {
   return <NativePlayer {...props} />;
 }
+
+type Flash = { id: number; icon: ReactNode; text?: string; side?: 'left' | 'right' };
 
 function NativePlayer({ kind, id, serialId }: Props) {
   const { hasStreamuj } = useServices();
@@ -57,6 +67,7 @@ function NativePlayer({ kind, id, serialId }: Props) {
   const restart = frozen ? isRestart(frozen.kind, frozen.id) : false;
   const source = useMemo(() => (prepared.data && restart ? { ...prepared.data, resumeAt: 0 } : prepared.data), [prepared.data, restart]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const onPlayNext = useCallback(
     (ep: Episode) => {
@@ -67,25 +78,69 @@ function NativePlayer({ kind, id, serialId }: Props) {
   );
   const p = useVideoPlayer(videoRef, source, { serialDetail: serial.detail, onPlayNext, autoplayNext: true });
 
+  /* ------------- Hlasitost a rychlost ------------- */
+  const [volume, setVolume] = useState(() => storage.get<{ v: number; m: boolean }>(VOLUME_KEY) ?? { v: 1, m: false });
+  const [rate, setRate] = useState(1);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.volume = volume.v;
+    v.muted = volume.m;
+    storage.set(VOLUME_KEY, volume);
+  }, [volume]);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.defaultPlaybackRate = rate;
+    v.playbackRate = rate;
+  }, [rate, p.source?.url]);
+
+  /* ------------- Celá obrazovka a obraz v obraze ------------- */
+  const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement);
+  useEffect(() => {
+    const on = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    const root = rootRef.current;
+    if (root?.requestFullscreen) void root.requestFullscreen().catch(() => {});
+    else (videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null)?.webkitEnterFullscreen?.(); // iPhone
+  }, []);
+  const pipSupported = typeof document !== 'undefined' && 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
+  const togglePip = useCallback(() => {
+    if (document.pictureInPictureElement) void document.exitPictureInPicture();
+    else void videoRef.current?.requestPictureInPicture().catch(() => {});
+  }, []);
+
   /* ------------- Viditelnost ovládání ------------- */
   const [visible, setVisible] = useState(true);
-  const [sheet, setSheet] = useState<'audio' | 'subs' | null>(null);
+  const [sheet, setSheet] = useState<'settings' | 'subs' | null>(null);
+  const [touchUI, setTouchUI] = useState(() => matchMedia('(hover: none)').matches);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const overControls = useRef(false);
 
-  const poke = useCallback(() => {
-    setVisible(true);
+  const scheduleHide = useCallback(() => {
     clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => {
-      if (!videoRef.current?.paused) setVisible(false);
+      if (!videoRef.current?.paused && !overControls.current) setVisible(false);
     }, HIDE_AFTER_MS);
   }, []);
+  const poke = useCallback(() => {
+    setVisible(true);
+    scheduleHide();
+  }, [scheduleHide]);
 
   useEffect(() => {
     if (sheet || !p.state.playing) {
       clearTimeout(hideTimer.current);
       setVisible(true);
-    } else poke();
-  }, [sheet, p.state.playing, poke]);
+    } else scheduleHide();
+  }, [sheet, p.state.playing, scheduleHide]);
 
   // Když je ovládání schované, šipky ovládají přehrávání, ne fokus.
   useEffect(() => {
@@ -98,6 +153,87 @@ function NativePlayer({ kind, id, serialId }: Props) {
 
   useEffect(() => () => clearTimeout(hideTimer.current), []);
 
+  /* ------------- Odezva uprostřed (pauza, ±10 s, hlasitost) ------------- */
+  const [flash, setFlash] = useState<Flash>();
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const showFlash = useCallback((f: Omit<Flash, 'id'>) => {
+    clearTimeout(flashTimer.current);
+    setFlash({ ...f, id: Date.now() });
+    flashTimer.current = setTimeout(() => setFlash(undefined), 650);
+  }, []);
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    showFlash({ icon: v.paused ? <IconPlay /> : <IconPause /> });
+    p.controls.toggle();
+  }, [p.controls, showFlash]);
+  const seekBy = useCallback(
+    (d: number) => {
+      p.controls.seekBy(d);
+      showFlash({ icon: d < 0 ? <IconBack10 /> : <IconForward10 />, side: d < 0 ? 'left' : 'right' });
+    },
+    [p.controls, showFlash],
+  );
+  const changeVolume = useCallback(
+    (delta: number) => {
+      setVolume((prev) => {
+        const v = Math.round(Math.max(0, Math.min(1, prev.v + delta)) * 100) / 100;
+        showFlash({ icon: v === 0 ? <IconMuted /> : <IconVolume level={v} />, text: `${Math.round(v * 100)} %` });
+        return { v, m: v === 0 };
+      });
+    },
+    [showFlash],
+  );
+  const toggleMute = useCallback(() => {
+    setVolume((prev) => {
+      const m = !prev.m;
+      showFlash({ icon: m ? <IconMuted /> : <IconVolume level={prev.v} /> });
+      return { v: m ? prev.v : prev.v || 0.5, m };
+    });
+  }, [showFlash]);
+
+  /* ------------- Myš a dotyk na ploše videa ------------- */
+  const lastTap = useRef<{ t: number; x: number }>({ t: 0, x: 0 });
+  const tapTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(tapTimer.current), []);
+
+  const onSurfaceUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const isTouch = e.pointerType !== 'mouse';
+    setTouchUI(isTouch);
+    if (!isTouch) {
+      // Myš: klik = pauza/přehrát, dvojklik = celá obrazovka (onDoubleClick).
+      togglePlay();
+      poke();
+      return;
+    }
+    // Dotyk: ťuknutí ukáže/schová ovládání, dvojité ťuknutí po stranách přetáčí.
+    const r = e.currentTarget.getBoundingClientRect();
+    const rel = (e.clientX - r.left) / r.width;
+    const now = performance.now();
+    const side = rel < 0.35 ? -1 : rel > 0.65 ? 1 : 0;
+    if (side && now - lastTap.current.t < DOUBLE_TAP_MS) {
+      clearTimeout(tapTimer.current);
+      seekBy(side * SEEK_STEP);
+      lastTap.current = { t: now, x: e.clientX };
+      return;
+    }
+    lastTap.current = { t: now, x: e.clientX };
+    clearTimeout(tapTimer.current);
+    tapTimer.current = setTimeout(
+      () => {
+        if (visible && videoRef.current && !videoRef.current.paused) {
+          clearTimeout(hideTimer.current);
+          setVisible(false);
+        } else poke();
+      },
+      side ? DOUBLE_TAP_MS : 0,
+    );
+  };
+
+  /* ------------- Klávesy ------------- */
   const showNext = p.showNextEpisode && p.nextEpisode;
 
   useRemoteKeys((key) => {
@@ -109,12 +245,12 @@ function NativePlayer({ kind, id, serialId }: Props) {
     if (key === 'playPause' || key === 'play' || key === 'pause') {
       if (key === 'play') p.controls.play();
       else if (key === 'pause') p.controls.pause();
-      else p.controls.toggle();
+      else togglePlay();
       poke();
       return true;
     }
-    if (key === 'rewind') return (p.controls.seekBy(-SEEK_STEP * 3), poke(), true);
-    if (key === 'fastForward') return (p.controls.seekBy(SEEK_STEP * 3), poke(), true);
+    if (key === 'rewind') return (seekBy(-SEEK_STEP * 3), poke(), true);
+    if (key === 'fastForward') return (seekBy(SEEK_STEP * 3), poke(), true);
     if (visible) {
       poke();
       return false; // šipky a OK řeší spatial navigation
@@ -122,12 +258,16 @@ function NativePlayer({ kind, id, serialId }: Props) {
     // Schované ovládání
     switch (key) {
       case 'left':
-        p.controls.seekBy(-SEEK_STEP);
-        poke();
+        seekBy(-SEEK_STEP);
         return true;
       case 'right':
-        p.controls.seekBy(SEEK_STEP);
-        poke();
+        seekBy(SEEK_STEP);
+        return true;
+      case 'up':
+        changeVolume(0.1);
+        return true;
+      case 'down':
+        changeVolume(-0.1);
         return true;
       case 'select':
         if (showNext) p.controls.playNext();
@@ -139,6 +279,47 @@ function NativePlayer({ kind, id, serialId }: Props) {
     }
   });
 
+  // Zkratky jako na YouTube: K pauza, J/L ±10 s, F celá obrazovka, M ztlumit, C titulky, N další díl.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+      switch (e.key.toLowerCase()) {
+        case 'k':
+          togglePlay();
+          break;
+        case 'j':
+          seekBy(-SEEK_STEP);
+          break;
+        case 'l':
+          seekBy(SEEK_STEP);
+          break;
+        case 'f':
+          toggleFullscreen();
+          break;
+        case 'm':
+          toggleMute();
+          break;
+        case 'c':
+          if (!p.subtitles.length) return;
+          p.controls.selectSubtitle(p.activeSubtitle ? undefined : p.subtitles[0]);
+          showFlash({ icon: <IconSubtitles on={!p.activeSubtitle} />, text: p.activeSubtitle ? 'Titulky vypnuté' : p.subtitles[0]!.label });
+          break;
+        case 'n':
+          if (!p.nextEpisode) return;
+          p.controls.playNext();
+          break;
+        default:
+          return;
+      }
+      e.preventDefault();
+      poke();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [togglePlay, seekBy, toggleFullscreen, toggleMute, showFlash, poke, p.subtitles, p.activeSubtitle, p.nextEpisode, p.controls]);
+
   /* ------------- Popisky ------------- */
   const title = frozen?.kind === 'episode' ? frozen.serialTitle ?? serial.serial?.title ?? frozen.title : frozen?.title;
   const subtitle =
@@ -148,22 +329,45 @@ function NativePlayer({ kind, id, serialId }: Props) {
   useEffect(() => {
     if (!p.warning) return;
     setToast(p.warning);
-    const t = setTimeout(() => setToast(undefined), 9000);
+    const t = setTimeout(() => setToast(undefined), 7000);
     return () => clearTimeout(t);
   }, [p.warning]);
 
   const error = (prepared.error as Error | null)?.message ?? p.state.error;
   const loading = !error && (!source || p.state.buffering);
+  const muted = volume.m || volume.v === 0;
 
   return (
-    <div className="player" onMouseMove={poke} onClick={poke}>
+    <div
+      ref={rootRef}
+      className={`player ${visible ? '' : 'is-idle'} ${touchUI ? 'is-touch' : ''}`}
+      onPointerMove={(e) => {
+        // Na dotyku posílá prohlížeč po ťuknutí i myší události, ty ignorujeme.
+        if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) poke();
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === 'mouse' && videoRef.current && !videoRef.current.paused && !sheet) {
+          clearTimeout(hideTimer.current);
+          setVisible(false);
+        }
+      }}
+    >
       <video ref={videoRef} playsInline preload="auto">
         {p.subtitleUrl && <track key={p.subtitleUrl} kind="subtitles" src={p.subtitleUrl} default label={p.activeSubtitle?.label} />}
       </video>
 
+      {!error && <div className="player__surface" onPointerUp={onSurfaceUp} onDoubleClick={(e) => e.nativeEvent instanceof MouseEvent && !touchUI && toggleFullscreen()} />}
+
       {loading && (
         <div className="player__center">
           <div className="spinner" />
+        </div>
+      )}
+
+      {flash && (
+        <div key={flash.id} className={`player__flash ${flash.side ? `player__flash--${flash.side}` : ''}`}>
+          <span className="player__flash-icon">{flash.icon}</span>
+          {flash.text && <span className="player__flash-text">{flash.text}</span>}
         </div>
       )}
 
@@ -173,7 +377,7 @@ function NativePlayer({ kind, id, serialId }: Props) {
             <h2 className="display display--md">Přehrávání selhalo</h2>
             <p className="lede">{error}</p>
             <FocusGroup focusKey="player-error" className="detail__actions">
-              <Button variant="primary" focusKey="player-retry" label="Zkusit znovu" icon={<ArrowClockwiseIcon />} onPress={() => void prepared.refetch()} />
+              <Button variant="primary" focusKey="player-retry" label="Zkusit znovu" icon={<IconRetry />} onPress={() => void prepared.refetch()} />
               <Button label="Zpět" onPress={goBack} />
             </FocusGroup>
           </div>
@@ -182,39 +386,97 @@ function NativePlayer({ kind, id, serialId }: Props) {
 
       {!error && (
         <div className={`player__chrome ${visible ? '' : 'is-hidden'}`}>
-          <div className="player__top">
+          <FocusGroup className="player__top" focusKey="player-top">
+            <PBtn label="Zpět" onPress={goBack}>
+              <IconChevronLeft />
+            </PBtn>
             <div className="player__title">
               <b>{title}</b>
               {subtitle && <span>{subtitle}</span>}
             </div>
+            <span className="player__spacer" />
+            {!hasStreamuj && <Button label="Celé video: připojit Streamuj" onPress={() => navigate({ name: 'profile' })} />}
             {p.source && (
-              <span className="tag">
+              <span className="player__badge">
                 {p.source.variant.language} · {p.source.variant.quality}
               </span>
             )}
-          </div>
+          </FocusGroup>
 
+          {touchUI && !loading && (
+            <div className="player__mid">
+              <PBtn label="O 10 s zpět" onPress={() => (seekBy(-SEEK_STEP), poke())}>
+                <IconBack10 />
+              </PBtn>
+              <PBtn big label={p.state.playing ? 'Pauza' : 'Přehrát'} onPress={() => (togglePlay(), poke())}>
+                {p.state.playing ? <IconPause /> : <IconPlay />}
+              </PBtn>
+              <PBtn label="O 10 s vpřed" onPress={() => (seekBy(SEEK_STEP), poke())}>
+                <IconForward10 />
+              </PBtn>
+            </div>
+          )}
+
+          <div className="player__dock" onPointerEnter={() => (overControls.current = true)} onPointerLeave={() => (overControls.current = false)}>
           <FocusGroup className="player__bottom" focusKey="player-bottom" preferredChild="player-toggle">
-            <Scrubber position={p.state.position} duration={p.state.duration} buffered={p.state.bufferedAhead} onSeekBy={(d) => (p.controls.seekBy(d), poke())} onSeek={p.controls.seek} />
+            <Scrubber position={p.state.position} duration={p.state.duration} buffered={p.state.bufferedAhead} onSeekBy={(d) => (seekBy(d), poke())} onSeek={(t) => (p.controls.seek(t), poke())} />
             <div className="player__controls">
-              <Button ariaLabel="Zpět" icon={<CaretLeftIcon />} onPress={goBack} />
-              <Button ariaLabel="O 10 s zpět" icon={<ArrowCounterClockwiseIcon />} onPress={() => p.controls.seekBy(-SEEK_STEP)} />
-              <Button
-                variant="primary"
-                focusKey="player-toggle"
-                ariaLabel={p.state.playing ? 'Pauza' : 'Přehrát'}
-                icon={p.state.playing ? <PauseIcon weight="fill" /> : <PlayIcon weight="fill" />}
-                onPress={p.controls.toggle}
-              />
-              <Button ariaLabel="O 10 s vpřed" icon={<ArrowClockwiseIcon />} onPress={() => p.controls.seekBy(SEEK_STEP)} />
+              <PBtn focusKey="player-toggle" label={p.state.playing ? 'Pauza (K)' : 'Přehrát (K)'} onPress={togglePlay}>
+                {p.state.playing ? <IconPause /> : <IconPlay />}
+              </PBtn>
+              <PBtn className="player__desk" label="O 10 s zpět (J)" onPress={() => seekBy(-SEEK_STEP)}>
+                <IconBack10 />
+              </PBtn>
+              <PBtn className="player__desk" label="O 10 s vpřed (L)" onPress={() => seekBy(SEEK_STEP)}>
+                <IconForward10 />
+              </PBtn>
+              <div className="volume player__desk">
+                <PBtn label={muted ? 'Zapnout zvuk (M)' : 'Ztlumit (M)'} onPress={toggleMute}>
+                  {muted ? <IconMuted /> : <IconVolume level={volume.v} />}
+                </PBtn>
+                <input
+                  className="volume__slider"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={muted ? 0 : volume.v}
+                  aria-label="Hlasitost"
+                  style={{ '--vol': `${(muted ? 0 : volume.v) * 100}%` } as React.CSSProperties}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setVolume({ v, m: v === 0 });
+                  }}
+                />
+              </div>
+              <span className="player__time">
+                {formatClock(p.state.position)} <i>/ {formatClock(p.state.duration)}</i>
+              </span>
               <span className="player__spacer" />
-              {p.variants.length > 1 && <Button label="Zvuk a kvalita" icon={<WaveformIcon />} onPress={() => setSheet('audio')} />}
-              {p.subtitles.length > 0 && <Button label="Titulky" icon={<SubtitlesIcon />} onPress={() => setSheet('subs')} />}
-              {!hasStreamuj && <Button label="Celé video: připojit Streamuj" icon={<SignInIcon />} onPress={() => navigate({ name: 'profile' })} />}
-              {p.nextEpisode && <Button label="Další díl" icon={<SkipForwardIcon weight="fill" />} onPress={p.controls.playNext} />}
-              <Button ariaLabel="Celá obrazovka" icon={<CornersOutIcon />} onPress={toggleFullscreen} />
+              {p.subtitles.length > 0 && (
+                <PBtn label="Titulky (C)" active={!!p.activeSubtitle} onPress={() => setSheet('subs')}>
+                  <IconSubtitles on={!!p.activeSubtitle} />
+                </PBtn>
+              )}
+              <PBtn label="Zvuk, kvalita a rychlost" onPress={() => setSheet('settings')}>
+                <IconSettings />
+              </PBtn>
+              {p.nextEpisode && (
+                <PBtn label="Další díl (N)" onPress={p.controls.playNext}>
+                  <IconNext />
+                </PBtn>
+              )}
+              {pipSupported && (
+                <PBtn className="player__desk" label="Obraz v obraze" onPress={togglePip}>
+                  <IconPip />
+                </PBtn>
+              )}
+              <PBtn label={fullscreen ? 'Ukončit celou obrazovku (F)' : 'Celá obrazovka (F)'} onPress={toggleFullscreen}>
+                <IconFullscreen exit={fullscreen} />
+              </PBtn>
             </div>
           </FocusGroup>
+          </div>
         </div>
       )}
 
@@ -223,19 +485,28 @@ function NativePlayer({ kind, id, serialId }: Props) {
       )}
 
       {sheet && (
-        <FocusGroup className="sheet no-scrollbar" focusKey="player-sheet" trap={['up', 'down', 'left', 'right']}>
-          {sheet === 'audio' ? (
-            <VariantList variants={p.variants} active={p.source?.variant} onPick={(v) => (void p.controls.selectVariant(v), setSheet(null))} />
-          ) : (
-            <>
-              <h3>Titulky</h3>
-              <SheetRow focusKey="sheet-first" label="Vypnuté" active={!p.activeSubtitle} onPress={() => (p.controls.selectSubtitle(undefined), setSheet(null))} />
-              {p.subtitles.map((s) => (
-                <SheetRow key={s.url} label={`${s.label}`} hint={s.language} active={p.activeSubtitle?.url === s.url} onPress={() => (p.controls.selectSubtitle(s), setSheet(null))} />
-              ))}
-            </>
-          )}
-        </FocusGroup>
+        <>
+          <div className="sheet__scrim" onClick={() => setSheet(null)} />
+          <FocusGroup className="sheet no-scrollbar" focusKey="player-sheet" trap={['up', 'down', 'left', 'right']}>
+            {sheet === 'settings' ? (
+              <>
+                <VariantList variants={p.variants} active={p.source?.variant} onPick={(v) => (void p.controls.selectVariant(v), setSheet(null))} />
+                <h3>Rychlost</h3>
+                {RATES.map((r) => (
+                  <SheetRow key={r} label={r === 1 ? 'Normální' : `${String(r).replace('.', ',')}×`} active={rate === r} onPress={() => (setRate(r), setSheet(null))} />
+                ))}
+              </>
+            ) : (
+              <>
+                <h3>Titulky</h3>
+                <SheetRow focusKey="sheet-first" label="Vypnuté" active={!p.activeSubtitle} onPress={() => (p.controls.selectSubtitle(undefined), setSheet(null))} />
+                {p.subtitles.map((s) => (
+                  <SheetRow key={s.url} label={`${s.label}`} hint={s.language} active={p.activeSubtitle?.url === s.url} onPress={() => (p.controls.selectSubtitle(s), setSheet(null))} />
+                ))}
+              </>
+            )}
+          </FocusGroup>
+        </>
       )}
 
       {toast && <div className="toast">{toast}</div>}
@@ -245,9 +516,31 @@ function NativePlayer({ kind, id, serialId }: Props) {
 
 /* ------------------------------------------------------------------ */
 
-function toggleFullscreen() {
-  if (document.fullscreenElement) void document.exitFullscreen();
-  else void document.documentElement.requestFullscreen?.().catch(() => {});
+/** Kulaté ikonové tlačítko přehrávače: průhledné, popisek při najetí myší. */
+function PBtn({
+  label,
+  onPress,
+  children,
+  focusKey,
+  big,
+  active,
+  className = '',
+}: {
+  label: string;
+  onPress: () => void;
+  children: ReactNode;
+  focusKey?: string;
+  big?: boolean;
+  active?: boolean;
+  className?: string;
+}) {
+  return (
+    <span className={`pbtn-wrap ${className}`} data-tip={label}>
+      <Pressable className={`pbtn ${big ? 'pbtn--big' : ''} ${active ? 'is-active' : ''}`} focusKey={focusKey} onPress={onPress} ariaLabel={label}>
+        {children}
+      </Pressable>
+    </span>
+  );
 }
 
 function Scrubber({ position, duration, buffered, onSeekBy, onSeek }: { position: number; duration: number; buffered: number; onSeekBy: (d: number) => void; onSeek: (t: number) => void }) {
@@ -259,45 +552,71 @@ function Scrubber({ position, duration, buffered, onSeekBy, onSeek }: { position
       return true;
     },
   });
-  const pct = duration ? (position / duration) * 100 : 0;
+  /** Čas pod kurzorem (najetí) a při tažení. */
+  const [hover, setHover] = useState<number>();
+  const [drag, setDrag] = useState<number>();
+
+  const timeAt = (clientX: number) => {
+    const r = ref.current!.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * duration;
+  };
+
+  const shown = drag ?? position;
+  const pct = duration ? (shown / duration) * 100 : 0;
   const buf = duration ? ((position + buffered) / duration) * 100 : 0;
+  const tip = drag ?? hover;
+
   return (
-    <div>
-      <div
-        ref={ref}
-        className={`scrub ${focused ? 'is-focused' : ''}`}
-        onMouseEnter={() => focusSelf()}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          onSeek(((e.clientX - r.left) / r.width) * duration);
-        }}
-        role="slider"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(duration)}
-        aria-valuenow={Math.round(position)}
-        aria-label="Pozice"
-      >
-        <div className="scrub__rail">
-          <div className="scrub__buffer" style={{ width: `${Math.min(100, buf)}%` }} />
-          <div className="scrub__fill" style={{ width: `${pct}%` }} />
+    <div
+      ref={ref}
+      className={`scrub ${focused ? 'is-focused' : ''} ${drag !== undefined ? 'is-dragging' : ''}`}
+      onMouseEnter={() => focusSelf()}
+      onPointerDown={(e) => {
+        if (!duration) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag(timeAt(e.clientX));
+      }}
+      onPointerMove={(e) => {
+        if (!duration) return;
+        const t = timeAt(e.clientX);
+        if (drag !== undefined) setDrag(t);
+        else if (e.pointerType === 'mouse') setHover(t);
+      }}
+      onPointerUp={(e) => {
+        if (drag === undefined) return;
+        onSeek(timeAt(e.clientX));
+        setDrag(undefined);
+      }}
+      onPointerCancel={() => setDrag(undefined)}
+      onPointerLeave={() => setHover(undefined)}
+      role="slider"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(duration)}
+      aria-valuenow={Math.round(position)}
+      aria-label="Pozice"
+    >
+      <div className="scrub__rail">
+        <div className="scrub__buffer" style={{ width: `${Math.min(100, buf)}%` }} />
+        {hover !== undefined && drag === undefined && <div className="scrub__hover" style={{ width: `${(hover / duration) * 100}%` }} />}
+        <div className="scrub__fill" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="scrub__knob" style={{ left: `${pct}%` }} />
+      {tip !== undefined && duration > 0 && (
+        <div className="scrub__tip" style={{ left: `clamp(2rem, ${(tip / duration) * 100}%, calc(100% - 2rem))` }}>
+          {formatClock(tip)}
         </div>
-        <div className="scrub__knob" style={{ left: `${pct}%` }} />
-      </div>
-      <div className="scrub__times">
-        <span>{formatClock(position)}</span>
-        <span>−{formatClock(Math.max(0, duration - position))}</span>
-      </div>
+      )}
     </div>
   );
 }
 
 function SheetRow({ label, hint, active, onPress, focusKey }: { label: string; hint?: string; active?: boolean; onPress: () => void; focusKey?: string }) {
   return (
-    <Pressable className="setting" focusKey={focusKey} onPress={onPress} scroll="center">
+    <Pressable className={`setting ${active ? 'is-active' : ''}`} focusKey={focusKey ?? (active ? 'sheet-active' : undefined)} onPress={onPress} scroll="center">
       <span>{label}</span>
       <span>
         {hint}
-        {active && <CheckIcon />}
+        {active && <IconCheck />}
       </span>
     </Pressable>
   );
@@ -325,7 +644,6 @@ function VariantList({ variants, active, onPick }: { variants: StreamVariant[]; 
             return (
               <SheetRow
                 key={v.resolveUrl}
-                focusKey={isActive ? 'sheet-active' : undefined}
                 label={qualityName(v.quality)}
                 hint={STREAM_QUALITY_HEIGHT[v.quality as keyof typeof STREAM_QUALITY_HEIGHT] ? `${STREAM_QUALITY_HEIGHT[v.quality as keyof typeof STREAM_QUALITY_HEIGHT]}p` : undefined}
                 active={isActive}
@@ -361,7 +679,7 @@ function NextEpisodeCard({ episode, remaining, onPlay }: { episode: Episode; rem
           <div className="card__name">{episode.episodeTitle}</div>
         </div>
         <FocusGroup focusKey="next-card">
-          <Button variant="primary" focusKey="next-play" label="Přehrát hned" icon={<PlayIcon weight="fill" />} onPress={onPlay} />
+          <Button variant="primary" focusKey="next-play" label="Přehrát hned" icon={<IconPlay />} onPress={onPlay} />
         </FocusGroup>
       </div>
     </div>
