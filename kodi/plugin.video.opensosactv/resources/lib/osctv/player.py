@@ -13,7 +13,7 @@ import xbmc
 import xbmcgui
 
 from . import api
-from .kodi import addon_path, clear_cache, list_item, log, notify, setting, stream_prefs
+from .kodi import addon_path, clear_cache, list_item, log, notify, set_video_info, setting, stream_prefs
 
 SAVE_EVERY = 30
 NEXTUP_AT = 25
@@ -94,7 +94,7 @@ def play(catalog, item, from_start=False, seasons=None):
             li.setSubtitles([sub['url']])
     start = 0 if from_start else api.resume_position(fresh)
     title = fresh['title'] if fresh['kind'] == 'movie' else '%s · %s' % (fresh.get('serialTitle') or '', fresh['episodeTitle'])
-    li.getVideoInfoTag().setTitle(title)
+    set_video_info(li, title)
 
     player = xbmc.Player()
     player.play(url, li)

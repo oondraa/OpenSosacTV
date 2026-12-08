@@ -217,9 +217,28 @@ def list_item(item, reason=None, wide=False):
     }
     for k, v in props.items():
         li.setProperty(k, v)
-    tag = li.getVideoInfoTag()
-    tag.setTitle(label)
-    tag.setPlot(item.get('description') or '')
+    resume = None
     if item['watch']['position'] and item.get('duration') and not item['watch']['finished']:
-        tag.setResumePoint(float(item['watch']['position']), float(item['duration']))
+        resume = (float(item['watch']['position']), float(item['duration']))
+    set_video_info(li, label, item.get('description') or '', resume)
     return li
+
+
+def set_video_info(li, title, plot=None, resume=None):
+    """Název, popis a pozice pro pokračování. Kodi 20+ má zápis přes InfoTagVideo,
+    Kodi 19 Matrix ho nemá (jen čtení), tam platí setInfo a vlastnosti ResumeTime/TotalTime."""
+    tag = li.getVideoInfoTag()
+    if hasattr(tag, 'setTitle'):
+        tag.setTitle(title)
+        if plot is not None:
+            tag.setPlot(plot)
+        if resume:
+            tag.setResumePoint(resume[0], resume[1])
+        return
+    info = {'title': title}
+    if plot is not None:
+        info['plot'] = plot
+    li.setInfo('video', info)
+    if resume:
+        li.setProperty('ResumeTime', str(resume[0]))
+        li.setProperty('TotalTime', str(resume[1]))

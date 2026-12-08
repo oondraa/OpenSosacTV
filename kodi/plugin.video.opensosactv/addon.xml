@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.opensosactv" name="OpenSosacTV" version="0.1.0" provider-name="oondraa">
+<addon id="plugin.video.opensosactv" name="OpenSosacTV" version="0.1.1" provider-name="oondraa">
   <requires>
-    <import addon="xbmc.python" version="3.0.1"/>
+    <import addon="xbmc.python" version="3.0.0"/>
   </requires>
   <!-- Vlastní obrazovky (WindowXML). Spouští se z doplňku i po startu Kodi. -->
   <extension point="xbmc.python.script" library="ui.py">

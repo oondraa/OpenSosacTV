@@ -299,7 +299,7 @@ def detail():
 
     episodes = (
         '<control type="group">%s' % visible(is_serial) +
-        label(LEFT, ep_y, 600, 60, 'Epizody', 'font40_title', INK) +
+        label(LEFT, ep_y, 600, 60, 'Epizody', 'font36_title', INK) +
         label(LEFT + 250, ep_y + 6, 900, 52, '$INFO[Window.Property(d.epcount)]', 'font27', INK3, aligny='center') +
         '<control type="list" id="400"><left>%d</left><top>%d</top><width>1700</width><height>64</height>'
         '<orientation>horizontal</orientation>%s<scrolltime tween="cubic">200</scrolltime>%s'
